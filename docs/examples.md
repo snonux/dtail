@@ -125,6 +125,21 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
     --grep ERROR '/var/log/app/*.log'
 ```
 
+### Fast regular expressions
+
+`dgrep` and `dtail` match regular expressions with DTail's own fast matcher. There is nothing to turn on, and existing expressions keep working: the syntax and the matching lines are those of Go's [`regexp`](https://pkg.go.dev/regexp/syntax). An alternation, a case-insensitive search or a character class is therefore a normal thing to use on large logs:
+
+```console
+% dgrep --servers serverlist.txt --regex 'ERROR|WARN' '/var/log/app/*.log'
+% dgrep --servers serverlist.txt --regex '(?i)failed' '/var/log/app/*.log'
+% dgrep --servers serverlist.txt --regex '[0-9]+ ms$' '/var/log/app/*.log'
+```
+
+* One expression with alternatives reads each file once, so prefer it to one run per word.
+* Plain text (`ERROR`, or `10\.0\.0\.1` with the dots escaped) is still the fastest, followed by expressions that start with plain text (`user99[0-9]+`).
+* The lines are matched where the file is read. For remote files that is `dserver`, so upgrade the servers, not only the clients, to benefit.
+* A very large or unusually complex expression is handed to Go's slower `regexp` automatically, with the same result.
+
 ## How to use `dmap`
 
 `dmap` runs a MapReduce query over logs written in the past. It prints interim results every 5 seconds (the default `interval`) when they have changed, and the final result once all files are read.

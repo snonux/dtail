@@ -34,6 +34,7 @@ Flags take one or two dashes (`-files` = `--files`). Check a deployed binary wit
 ## Filter semantics (dgrep, dtail)
 
 - Go `regexp` syntax. `--grep` wins over `--regex` when non-empty.
+- Matching is fast by default (DTail's own matcher, no flag, same results as Go's `regexp`): use real regexes such as `'ERROR|WARN'`, `'(?i)failed'` or `'[0-9]+ ms$'` instead of several plain-text runs or piping everything through a local `grep`. Plain text, or plain text at the start of the regex, is fastest. Remote lines are matched by `dserver`, so an older server is slower.
 - The default `.` matches non-empty lines; `.*` matches every line, empty ones included. `dgrep --regex ''` is invalid.
 - `--invert` prints non-matching lines (with `.` only empty lines remain).
 - `--before`/`--after` add context lines; `--max N` stops a file's read after N matching lines (per file and server, not fleet-wide).

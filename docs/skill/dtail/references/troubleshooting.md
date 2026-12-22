@@ -31,6 +31,7 @@
 | `dmap` WARN `The mapreduce result may be incomplete` | A server failed or a session ended early | Treat the result as partial; rerun or report which servers. |
 | Connections refused under load | `Server.MaxConnections` (10) reached | Raise it on the server, or fewer concurrent clients. |
 | `dcat`/`dgrep` slow on many sessions | `Server.MaxConcurrentCats` (2) one-shot read slots | Raise it on the server. |
+| Regex search slow (alternation, `(?i)`, no plain text at the start) | A `dserver` from before the fast regex matcher | Upgrade `dserver`; the client alone does not help for remote files. |
 | `.zst` file unreadable | Build without zstd (`DTAIL_NO_ZSTD=yes`) | Use a build with zstd. |
 | `dtailhealth` says WARNING | No `--server` given: serverless check | Pass `--server HOST:PORT`. |
 

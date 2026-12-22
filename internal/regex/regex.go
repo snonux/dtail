@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mimecast/dtail/internal/regex/linematch"
 )
 
 // Regex for filtering lines.
@@ -14,6 +16,9 @@ type Regex struct {
 	regexStr string
 	// The Golang regexp object
 	re *regexp.Regexp
+	// The faster matcher Match uses instead of re, nil if the pattern is a
+	// literal or not supported by it
+	lines *linematch.Program
 	// For now only use the first flag at flags[0], but in the future we can
 	// set and use multiple flags.
 	flags       []Flag
@@ -184,9 +189,26 @@ func newRegex(regexStr string, flags []Flag) (Regex, error) {
 		r.isLiteral = true
 		r.literalStr = literalStr
 		r.literalBytes = []byte(literalStr)
+		return r, nil
 	}
 
+	// A pattern the line matcher does not support is left to re.
+	if lines, err := linematch.Compile(regexStr); err == nil {
+		r.lines = lines
+	}
 	return r, nil
+}
+
+// matchRegexp reports whether b matches a pattern that is not a literal. Both
+// matchers give the same answer; the line matcher declines the patterns for
+// which it is not the faster one.
+func (r Regex) matchRegexp(b []byte) bool {
+	if r.lines != nil {
+		if matched, ok := r.lines.Match(b); ok {
+			return matched
+		}
+	}
+	return r.re.Match(b)
 }
 
 // Match a byte string.
@@ -212,9 +234,9 @@ func (r Regex) Match(b []byte) bool {
 	// Fall back to regex matching for non-literal patterns
 	switch r.flags[0] {
 	case Default:
-		return r.re.Match(b)
+		return r.matchRegexp(b)
 	case Invert:
-		return !r.re.Match(b)
+		return !r.matchRegexp(b)
 	case Noop:
 		return true
 	default:

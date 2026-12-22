@@ -203,6 +203,7 @@ AGENTS.md holds only what every task needs. The details of each area are in `doc
 | Client Log Contents | [client-logs.md](docs/agents/client-logs.md) | `fout`, `--log-payload`, logger and log directory precedence, serverless output |
 | Client Exit Statuses | [exit-statuses.md](docs/agents/exit-statuses.md) | exit statuses of `dcat`/`dgrep`, failed commands, sessions cut short, protocol mismatch |
 | Output Path and MapReduce Operations | [output-path.md](docs/agents/output-path.md) | the read/output path, server-side MapReduce, output limits and deadlines, idle timeout |
+| Regex Matching | [regex-matching.md](docs/agents/regex-matching.md) | `regex.Regex.Match`, the line matcher (`internal/regex/linematch`), its limits and fallback to `regexp` |
 | Shared reads | [shared-reads.md](docs/agents/shared-reads.md) | the read hub, shared follow reads, eviction and rejoin, scheduled job group reads |
 | Failed scheduled jobs | [scheduled-jobs.md](docs/agents/scheduled-jobs.md) | scheduler outfiles, backoff, final runs, transport vs file read failures |
 | PGO and profiling notes | [pgo-profiling.md](docs/agents/pgo-profiling.md) | `dtail-tools pgo`/`profile`, their flags and limits |
@@ -239,7 +240,7 @@ Design documents for developers are in `docs/dev/` (`probe.md`, `wire_framing.md
 - `/internal/color/`, `/internal/logging/` - Terminal colors, logger interface and messages
 - `/internal/profiling/` - `-profile`/`-cpuprofile`/`-memprofile` capture for the clients
 - `/internal/tools/` - `dtail-tools` subcommands (`benchmark`, `profile`, `pgo`, shared `common`)
-- Small helpers: `ctxutil`, `lcontext` (grep context), `omode` (operation modes), `options` (read option map), `regex`, `source`, `user` (no running as root), `version`, and `done.go` (shutdown signal)
+- Small helpers: `ctxutil`, `lcontext` (grep context), `omode` (operation modes), `options` (read option map), `regex` (line filter, with the DFA in `regex/linematch`), `source`, `user` (no running as root), `version`, and `done.go` (shutdown signal)
 
 ### Key Architectural Patterns
 
