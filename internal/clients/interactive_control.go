@@ -498,6 +498,8 @@ func (c *baseClient) runInteractiveCommand(tty io.Writer, command interactiveCom
 		return false, c.writeInteractiveState(tty)
 	case "fields":
 		return false, c.writeFieldsCommand(tty, command.table)
+	case "showfiles":
+		return false, c.writeSessionFiles(tty)
 	case "probe":
 		return false, c.runProbeCommand(tty)
 	case "quit":
@@ -804,16 +806,10 @@ func interactiveHelpText(args config.Args) string {
 		return builderHelpText()
 	}
 	head := helpCommandsLine(args) + " An empty line pauses or resumes the output.\n" +
-		"On a terminal typing pauses the output until the line is entered, Tab completes commands, " +
-		"flags, after a filter, query or files flag its current value, inside a query the query language " +
-		"and probed fields, inside --files remote paths; " +
-		"Up/Down recall earlier lines; Alt-E (or Alt-V) edits the line in $VISUAL/$EDITOR; " +
-		"--edit-mode vi (or Client.EditMode) adds vi normal mode keys after Esc.\n" +
-		":fields lists the tables, fields and sample values the background probe of the servers found " +
-		"(Tab completes them in a query); :probe probes now.\n"
-	const tail = "Flags not given keep their value; :show prints the current ones. " +
-		"Quote :reload values as in a shell; the query of :query and the regex of :tail are " +
-		"the rest of the line, unquoted (see docs/interactive-query.md)."
+		helpShortForms(args) + helpKeysLine +
+		":fields lists what the servers found in the files, :probe looks again.\n"
+	const tail = "Flags not given keep their value; :show prints the current ones. Quote the values of :reload as in a shell, " +
+		"nothing else (see docs/interactive-query.md)."
 	files := [2]string{":reload --files /var/log/a.log,/var/log/b.log", "other files (comma-separated)"}
 	switch {
 	case isInteractiveQueryMode(args):
@@ -833,6 +829,22 @@ func interactiveHelpText(args config.Args) string {
 	default:
 		return head + "Change what is read on the fly, e.g.:\n" + helpExamples(files) + tail
 	}
+}
+
+// helpKeysLine is the :help line about the keys, the same in every client
+// and in the query builder of dmap.
+const helpKeysLine = "Keys: Tab completes commands, flags, remote paths and queries; Up/Down recall earlier lines; " +
+	"Alt-E edits the line in $EDITOR; --edit-mode vi adds vi keys.\n"
+
+// helpShortForms is the :help line about the short forms expandControlLine
+// takes in the mode of args.
+func helpShortForms(args config.Args) string {
+	filter := ""
+	if hasTailCommand(args) || args.Mode == omode.GrepClient {
+		filter = "/ERROR shows only lines matching ERROR, / every line; "
+	}
+	return "Short: " + filter + ":files PATH reads other files; ? is :help; q is :quit; " +
+		"the first letters of a command do, such as :s for :show.\n"
 }
 
 // helpCommandsLine returns the first line of :help, naming the commands of

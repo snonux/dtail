@@ -16,12 +16,16 @@ Interactive mode lets a person change a running session from the terminal. Agent
 | `:reload FLAGS` | Change filter, files or query on the running sessions. |
 | `:query QUERY` | `dtail`: switch from following lines to the query (or replace it); `dmap`: replace the query. `:query` alone shows it. |
 | `:tail [REGEX]` | `dtail`: back to following lines with the previous (or given) regex. |
+| `/REGEX`, `/` | `dtail`, `dgrep`: only lines matching the regex (unquoted; ends `--invert`), every line again. |
+| `:files [PATHS]` | Read other files (`:reload --files`); alone it prints the current ones. |
 | `:show` | Current settings: `workload=`, mode, files, `invert=`, `servers=`, `sessions=`. |
 | `:fields [TABLE]` | Tables, fields, `$variables`, sample values of the files (probe). |
 | `:probe` | Probe now; report which servers answered (waits up to 5 s). |
 | `:help` | Help with per-mode examples. |
 | `:quit` | End (Ctrl-D on an empty line too). |
 | empty line | Pause the output; the next empty line resumes. |
+
+Short forms, the same in every client and the query builder: `?` (`:help`), `q` (`:quit`), a command by its first letters (`:s`). They and `/REGEX`, `:files` exist at the terminal only, not in `--control json`. A typo gets `did you mean`.
 
 `:query`/`:tail` take the rest of the line unquoted. The query must parse and the regex compile before anything changes.
 
