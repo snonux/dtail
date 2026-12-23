@@ -158,7 +158,7 @@ func (c *continuous) runJob(ctx context.Context, job *config.Continuous) (dayCha
 
 	c.log().Info(fmt.Sprintf("Starting job %s", job.Name))
 	status := client.Start(jobCtx, make(chan string))
-	logMessage := fmt.Sprintf("Job exited with status %d", status)
+	logMessage := fmt.Sprintf("Job %s exited with status %d", job.Name, status)
 	if status != 0 {
 		c.log().Warn(logMessage)
 		return

@@ -21,9 +21,6 @@ type ByteCounter interface {
 	Add(n int64)
 }
 
-// countingReader counts the bytes read through it into a ByteCounter. It sits
-// right on the open file, below the line buffer and any decompressor, so it
-// counts the bytes on disk once per buffer fill, not per line.
 // ByteRange is a part of a file. End is negative for its end, wherever that is
 // when the read gets there.
 type ByteRange struct {
@@ -37,6 +34,9 @@ type RangeCounter interface {
 	Selected(part ByteRange)
 }
 
+// countingReader counts the bytes read through it into a ByteCounter. It sits
+// right on the open file, below the line buffer and any decompressor, so it
+// counts the bytes on disk once per buffer fill, not per line.
 type countingReader struct {
 	source  io.Reader
 	counter ByteCounter

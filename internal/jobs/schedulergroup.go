@@ -365,7 +365,7 @@ type jobFootprint struct {
 }
 
 func footprintAt(job *config.Scheduled, now time.Time) jobFootprint {
-	return footprintOf(fillDatesAt(job.Files, now), fillDatesAt(job.Outfile, now))
+	return footprintOf(fillDatesAt(job.Files, now), outfilePath(fillDatesAt(job.Outfile, now)))
 }
 
 // footprintOf returns the footprint of a job reading files, a comma separated

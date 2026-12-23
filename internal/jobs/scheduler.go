@@ -121,7 +121,8 @@ func (s *scheduler) evaluate(job *config.Scheduled, now time.Time) (dueJob, stri
 // its outfile already exists.
 func (s *scheduler) prepare(job *config.Scheduled, now time.Time) (dueJob, string) {
 	files := fillDatesAt(job.Files, now)
-	outfile := fillDatesAt(job.Outfile, now)
+	outfileClause := fillDatesAt(job.Outfile, now)
+	outfile := outfilePath(outfileClause)
 
 	_, err := os.Stat(outfile)
 	if !os.IsNotExist(err) {
@@ -145,7 +146,7 @@ func (s *scheduler) prepare(job *config.Scheduled, now time.Time) (dueJob, strin
 	}
 
 	args.SSHAuthMethods = append(args.SSHAuthMethods, gossh.Password(job.Name))
-	args.QueryStr = queryWithOutfile(job.Query, outfile)
+	args.QueryStr = queryWithOutfile(job.Query, outfileClause)
 	return dueJob{job: job, args: args, outfile: outfile, rangeEnd: timeRangeEnd(job, now)}, ""
 }
 
@@ -160,7 +161,7 @@ func (s *scheduler) runFinalJobs(ctx context.Context, limits *groupLimits) {
 	due, expired := s.backoff.finalRunsDue(now, func(state failedJob) bool {
 		job := state.due.job
 		hour := now.Hour()
-		return hour >= job.TimeRange[0] && hour < job.TimeRange[1] && fillDatesAt(job.Outfile, now) == state.due.outfile
+		return hour >= job.TimeRange[0] && hour < job.TimeRange[1] && outfilePath(fillDatesAt(job.Outfile, now)) == state.due.outfile
 	})
 	for _, state := range expired {
 		s.log().Warn(fmt.Sprintf("Giving up job %s after %d failures in a row: it wrote no outfile %s "+
