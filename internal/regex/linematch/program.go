@@ -40,6 +40,9 @@ type Program struct {
 	// prefix is the text every match begins with, possibly empty.
 	prefix []byte
 
+	// required is what every line with a match contains.
+	required requirement
+
 	// Characters which no instruction tells apart share a class. Class i of
 	// a character c is classes[j] for the last starts[j] <= c.
 	starts []rune
@@ -75,7 +78,8 @@ func compile(pattern string, limits limits) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	prog, err := syntax.Compile(parsed.Simplify())
+	parsed = parsed.Simplify()
+	prog, err := syntax.Compile(parsed)
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +99,7 @@ func compile(pattern string, limits limits) (*Program, error) {
 		}
 	}
 	p.prefix = p.literalPrefix()
+	p.required = newRequirement(parsed)
 	if err := p.buildClasses(); err != nil {
 		return nil, err
 	}
@@ -106,13 +111,21 @@ func compile(pattern string, limits limits) (*Program, error) {
 // does not pay off for this pattern; matched is meaningless then, and the
 // caller must use package regexp instead.
 func (p *Program) Match(line []byte) (matched, ok bool) {
-	// Most lines usually lack the prefix, and searching for it is much faster
-	// than reading the line character by character.
-	if p.anchored {
+	// Most lines usually lack the text a match requires, and searching for it
+	// is much faster than reading the line character by character.
+	switch {
+	case p.anchored:
 		if !bytes.HasPrefix(line, p.prefix) {
 			return false, true
 		}
-	} else if len(p.prefix) > 0 && !bytes.Contains(line, p.prefix) {
+	case len(p.required.texts) > 0:
+		if !p.required.isIn(line) {
+			return false, true
+		}
+		if p.required.sufficient {
+			return true, true
+		}
+	case !bytes.Contains(line, p.prefix):
 		return false, true
 	}
 	return p.matchCandidate(line)

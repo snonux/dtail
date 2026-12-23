@@ -137,7 +137,7 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
 
 * One expression with alternatives reads each file once, so prefer it to one run per word.
 * `dgrep` searches many lines at once, so expressions that select few lines gain the most. `dmap` finds the lines of its table the same way.
-* Plain text (`ERROR`, or `10\.0\.0\.1` with the dots escaped) is still the fastest, followed by expressions that start with plain text (`user99[0-9]+`).
+* Plain text (`ERROR`, or `10\.0\.0\.1` with the dots escaped) is still the fastest, closely followed by expressions that need some plain text to match, wherever it stands: `[0-9]+ ms$` is searched for ` ms` first, `ERROR|WARN` for both words. It helps most when few lines contain that text.
 * The lines are matched where the file is read. For remote files that is `dserver`, so upgrade the servers, not only the clients, to benefit.
 * A very large or unusually complex expression is handed to Go's slower `regexp` automatically, with the same result.
 
