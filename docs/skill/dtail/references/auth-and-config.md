@@ -15,6 +15,7 @@ Without `--cfg`, clients read `~/.config/dtail/dtail.conf`, else `~/.dtail.conf`
 | `Client.AuthKeyPath`, `Client.AuthKeyDisable` | Fast reconnect key / off switch. |
 | `Client.LogPayload` | Tee payload into the daily log file. |
 | `Client.EditMode` | `emacs` (default) or `vi` line editing. |
+| `Client.StatusBarDisable` | `true` keeps interactive sessions from drawing the status bar and input row at the bottom of the terminal. |
 | `Client.TermColorsEnable`, `Client.TermColors` (incl. `.Interactive`) | Colors; unset keys keep defaults. |
 
 Schema and a commented example: `examples/dtail.schema.json`, `examples/dtail.json.example`. `Server.Permissions` in the client's config also applies to serverless reads. `dtailhealth` reads the user's default config but ignores `Common.Logger`/`Common.LogDir`.

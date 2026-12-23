@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mimecast/dtail/internal/authkey"
@@ -21,6 +22,9 @@ import (
 )
 
 type clientRuntimeBoundary struct {
+	// terminalOutput replaces stdout for the in-process server's output
+	// (setTerminalOutput).
+	terminalOutput    atomic.Pointer[io.Writer]
 	sshPort           int
 	sshConnectTimeout time.Duration
 	// sshHandshakeTimeout bounds the SSH handshake (Common.SSHHandshakeTimeoutMs).
@@ -175,9 +179,33 @@ func (r *clientRuntimeBoundary) serverlessOutputWriter() io.Writer {
 	// interactive session holds back the payload as the paused client logger
 	// does.
 	if r.clientCfg == nil || !r.clientCfg.LogPayload {
-		return r.outputGate.writer(output)
+		return r.outputGate.writer(terminalWriter{boundary: r, own: output})
 	}
-	return r.outputGate.writer(io.MultiWriter(output, payloadFileTeeWriter{logger: r.loggers.Client}))
+	return r.outputGate.writer(io.MultiWriter(terminalWriter{boundary: r, own: output}, payloadFileTeeWriter{logger: r.loggers.Client}))
+}
+
+// setTerminalOutput sends the output of the in-process server to w, the
+// dock of an interactive session, or for nil to stdout again.
+func (r *clientRuntimeBoundary) setTerminalOutput(w io.Writer) {
+	if w == nil {
+		r.terminalOutput.Store(nil)
+		return
+	}
+	r.terminalOutput.Store(&w)
+}
+
+// terminalWriter writes to where setTerminalOutput sends the output now, or
+// to own.
+type terminalWriter struct {
+	boundary *clientRuntimeBoundary
+	own      io.Writer
+}
+
+func (w terminalWriter) Write(p []byte) (int, error) {
+	if set := w.boundary.terminalOutput.Load(); set != nil {
+		return (*set).Write(p)
+	}
+	return w.own.Write(p)
 }
 
 type payloadFileTeeWriter struct {

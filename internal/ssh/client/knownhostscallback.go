@@ -103,6 +103,8 @@ type KnownHostsCallback struct {
 	// PromptAddHosts started. prompting is set while a question is asked.
 	promptInput io.Reader
 	prompting   atomic.Bool
+	// promptOutput is where the question is written: stdout for nil.
+	promptOutput atomic.Pointer[promptOutput]
 	// trustChangedKeys allows trusting a host whose key differs from the
 	// one in known_hosts (see TrustChangedKeys). Set before the callback is
 	// used.
@@ -128,6 +130,20 @@ func (c *KnownHostsCallback) TrustChangedKeys(trust bool) {
 // answer otherwise went to whichever read it first.
 func (c *KnownHostsCallback) SetPromptInput(input io.Reader) {
 	c.promptInput = input
+}
+
+// promptOutput takes the unknown hosts question and the key lines that its
+// answer "details" prints.
+type promptOutput struct{ question, details io.Writer }
+
+// SetPromptOutput has the next unknown hosts questions written to question
+// and the details asked for to details, or for nil both to stdout.
+func (c *KnownHostsCallback) SetPromptOutput(question, details io.Writer) {
+	if question == nil || details == nil {
+		c.promptOutput.Store(nil)
+		return
+	}
+	c.promptOutput.Store(&promptOutput{question: question, details: details})
 }
 
 // Prompting reports whether the unknown hosts question is being asked.
@@ -430,7 +446,12 @@ func (c *KnownHostsCallback) askAddHosts(hosts []unknownHost, servers []string) 
 	p.Add(c.yesAnswer(hosts))
 	p.Add(c.allAnswer(hosts))
 	p.Add(c.noAnswer(hosts))
-	p.Add(detailsAnswer(hosts))
+	output := promptOutput{question: os.Stdout, details: os.Stdout}
+	if set := c.promptOutput.Load(); set != nil {
+		output = *set
+	}
+	p.SetOutput(output.question)
+	p.Add(detailsAnswer(hosts, output.details))
 	input := c.promptInput
 	if input == nil {
 		input = os.Stdin
@@ -501,15 +522,15 @@ func (c *KnownHostsCallback) noAnswer(hosts []unknownHost) prompt.Answer {
 }
 
 // detailsAnswer prints the known_hosts lines of the batch and asks again.
-func detailsAnswer(hosts []unknownHost) prompt.Answer {
+func detailsAnswer(hosts []unknownHost, output io.Writer) prompt.Answer {
 	return prompt.Answer{
 		Long:     "details",
 		Short:    "d",
 		AskAgain: true,
 		Callback: func() {
 			for _, unknown := range hosts {
-				fmt.Println(unknown.hostLine)
-				fmt.Println(unknown.ipLine)
+				_, _ = fmt.Fprintln(output, unknown.hostLine)
+				_, _ = fmt.Fprintln(output, unknown.ipLine)
 			}
 		},
 	}

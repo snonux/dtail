@@ -19,3 +19,7 @@ func controllingTerminal(*os.File) bool { return false }
 
 // watchTTYSignals has nothing to watch without the line editor.
 func watchTTYSignals(func(), func()) func() { return func() {} }
+
+// signalTerminalGroup and stopTerminalGroup belong to the line editor's keys.
+func signalTerminalGroup(os.Signal) error { return errors.ErrUnsupported }
+func stopTerminalGroup() error            { return errors.ErrUnsupported }

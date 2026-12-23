@@ -236,7 +236,7 @@ func (c *baseClient) runInteractiveControl(ctx context.Context, cancel context.C
 	defer c.keepHistory(lines)
 	// Written once the terminal mode is set, so that the user's first keys
 	// already reach the line editor.
-	if err := c.writeControlBanner(lines); err != nil {
+	if err := c.greet(lines); err != nil {
 		return err
 	}
 
@@ -269,6 +269,55 @@ func (c *baseClient) runInteractiveControl(ctx context.Context, cancel context.C
 			return nil
 		}
 	}
+}
+
+// workload says what the session reads and shows of it.
+func (c *baseClient) workload() string {
+	args, spec := c.snapshotConnectionState()
+	return strings.Join(c.sessionFiles(), ", ") + ": " + workloadText(args, spec)
+}
+
+// marksBefore reports whether the line that says what follows
+// (writeApplied) is due before a change is sent, with the dock it goes to:
+// files that are read once can be read, and their lines be printed, before
+// the last server has answered. In dtail lines of the old workload still
+// arrive until then, so the line waits for the answers.
+func (c *baseClient) marksBefore(tty io.Writer) (*dock, bool) {
+	answers, docked := tty.(dockAnswers)
+	args, _ := c.snapshotConnectionState()
+	return answers.d, docked && args.Mode != omode.TailClient
+}
+
+// markNext writes the line for a change to next and spec if it is due
+// before the change (marksBefore). The returned func takes it back if the
+// change failed.
+func (c *baseClient) markNext(tty io.Writer, next config.Args, spec SessionSpec) (failed func()) {
+	d, before := c.marksBefore(tty)
+	if !before {
+		return func() {}
+	}
+	clientlog.Flush(c.clientLogger())
+	d.mark(strings.Join(NewSessionSpec(next).Files, ", ") + ": " + workloadText(next, spec))
+	return func() { d.mark("not changed, " + c.workload()) }
+}
+
+// writeApplied answers a change of the workload that was applied: message
+// with outcome behind it (reloadOutcome.message). In a session with a dock
+// a line in the output says what follows, below what came before, so only
+// the outcome, if it tells anything, needs the panel.
+func (c *baseClient) writeApplied(tty io.Writer, message, outcome string) error {
+	answers, docked := tty.(dockAnswers)
+	if !docked {
+		return writeControlLine(tty, message+outcome)
+	}
+	if _, before := c.marksBefore(tty); !before {
+		answers.d.mark(c.workload())
+	}
+	answers.d.say("changed")
+	if outcome = strings.TrimSpace(outcome); outcome != "" {
+		answers.d.add(outcome, dockNoticeTime)
+	}
+	return nil
 }
 
 // openControlLines opens the control lines of tty: the line editor (cbreak
@@ -315,24 +364,51 @@ func (c *baseClient) openControlLines(ctx context.Context, tty *os.File, pause *
 	if editing && isQueryBuilder(args) {
 		lines.(*interactiveEditor).stopReadsWhen(ctx.Done())
 	}
+	if editing && lines.(*interactiveEditor).dock != nil {
+		return c.dockedLines(ctx, tty, lines.(*interactiveEditor), isQueryBuilder(args), routeStats)
+	}
 	routeLog := editing && isQueryBuilder(args) && deps.withDefaults().logOnTTY(tty)
 	if routeLog {
 		clientlog.Redirect(c.clientLogger(), editorOutput{editor: lines.(*interactiveEditor)})
 	}
-	// The statistics and the log go to stdout again before the TTY is
-	// closed.
+	giveBack := func() {
+		if routeStats {
+			c.stats.setInterruptOutput(nil)
+		}
+		if routeLog {
+			clientlog.Redirect(c.clientLogger(), nil)
+		}
+	}
+	return lines, c.closingLines(ctx, tty, lines, isQueryBuilder(args), giveBack)
+}
+
+// dockedLines is openControlLines for an editor with a dock: everything
+// that goes to the terminal goes through the dock (openDock).
+func (c *baseClient) dockedLines(ctx context.Context, tty *os.File, editor *interactiveEditor,
+	builder, routeStats bool) (controlLines, func()) {
+
+	closeDock := c.openDock(editor)
+	return editor, c.closingLines(ctx, tty, editor, builder, func() {
+		if routeStats {
+			c.stats.setInterruptOutput(nil)
+		}
+		closeDock()
+	})
+}
+
+// closingLines returns the close of openControlLines and has the
+// cancellation of ctx close lines too. giveBack sends the statistics and
+// the log to stdout again, before the TTY is closed.
+func (c *baseClient) closingLines(ctx context.Context, tty *os.File, lines controlLines, builder bool,
+	giveBack func()) func() {
+
 	var once sync.Once
 	reading := newControlReading()
 	closeLines := func(discard func(*os.File)) {
 		once.Do(func() {
 			reading.end()
-			if routeStats {
-				c.stats.setInterruptOutput(nil)
-			}
-			if routeLog {
-				clientlog.Redirect(c.clientLogger(), nil)
-			}
-			if isQueryBuilder(args) {
+			giveBack()
+			if builder {
 				discard(tty)
 			}
 			lines.close()
@@ -340,13 +416,13 @@ func (c *baseClient) openControlLines(ctx context.Context, tty *os.File, pause *
 	}
 	go func() {
 		<-ctx.Done()
-		if isQueryBuilder(args) {
+		if builder {
 			reading.interrupt(tty)
 		}
 		closeLines(func(tty *os.File) { discardTTYInput(tty) })
 		_ = tty.Close()
 	}()
-	return lines, func() {
+	return func() {
 		closeLines(func(tty *os.File) {
 			// A session already cancelled has nothing left to end the
 			// discarding but the quiet time and its cap.
@@ -444,6 +520,21 @@ func (c *baseClient) rejectControlLine(w io.Writer, reason error, pause *interac
 	return writeControlLine(w, styleOf(w).failure("interactive query error: "+reason.Error()))
 }
 
+// greet tells what the session is: with a dock its bar and input row do, and
+// only the hint about files that look like a query is left to say; else the
+// banner (writeControlBanner).
+func (c *baseClient) greet(lines controlLines) error {
+	answers, docked := lines.Writer().(dockAnswers)
+	if !docked {
+		return c.writeControlBanner(lines)
+	}
+	args, _ := c.snapshotConnectionState()
+	if hint := queryAsFilesHint(args); hint != "" {
+		answers.d.show(answers.styled.hint(hint), 0)
+	}
+	return nil
+}
+
 // writeControlBanner writes the banner (controlBanner) and, for a session
 // that reads no files, the hint how to give it some (noFilesHint), as
 // without files nothing is read and no field data can ever arrive. The
@@ -505,12 +596,14 @@ func (c *baseClient) runInteractiveCommand(tty io.Writer, command interactiveCom
 	case "quit":
 		return true, writeControlLine(tty, style.hint("quitting interactive session"))
 	case "reload":
+		failed := c.markNext(tty, command.next, command.spec)
 		outcome, reloadErr := c.applyInteractiveReload(command.next, command.spec)
 		if reloadErr != nil {
+			failed()
 			return false, writeControlLine(tty, style.failure("reload failed: "+errorLines(reloadErr)))
 		}
 		clientlog.Flush(c.clientLogger())
-		return false, writeControlLine(tty, reloadAppliedMessage(style, command.spec.Query)+
+		return false, c.writeApplied(tty, reloadAppliedMessage(style, command.spec.Query),
 			outcome.message(style, c.profile.retry))
 	case "query":
 		return false, c.runQueryCommand(tty, command.value)
@@ -788,6 +881,10 @@ func (r *reloadRun) rollback() error {
 // for the flags of the current mode (see interactiveHelpText).
 func (c *baseClient) writeInteractiveHelp(writer io.Writer) error {
 	args, _ := c.snapshotConnectionState()
+	if answers, ok := writer.(dockAnswers); ok {
+		answers.d.show(answers.styled.dockHelp(args), 0)
+		return nil
+	}
 	return writeControlLine(writer, styleOf(writer).help(interactiveHelpText(args)))
 }
 
@@ -911,6 +1008,10 @@ func helpExamples(examples ...[2]string) string {
 // text as it is. The query builder of dmap, which has no workload yet,
 // answers with writeBuilderState.
 func (c *baseClient) writeInteractiveState(writer io.Writer) error {
+	if answers, ok := writer.(dockAnswers); ok {
+		answers.d.show(c.dockSettings(answers.styled), 0)
+		return nil
+	}
 	args, spec, connections := c.snapshotMutableState()
 	if isQueryBuilder(args) {
 		return c.writeBuilderState(writer)

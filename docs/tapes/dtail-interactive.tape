@@ -7,8 +7,8 @@ Source "_settings.tape"
 Type "dtail --servers servers.txt --files logs/app.log --regex 'status=503'"
 Enter
 Sleep 5s
-# Typing pauses the output until the line is entered.
-Type ":reload --regex 'search.*status=50'"
+# The output goes on above the input row while a line is typed.
+Type "/search.*status=50"
 Sleep 1.5s
 Enter
 Sleep 5s
@@ -24,6 +24,6 @@ Type ":show"
 Sleep 1s
 Enter
 Sleep 3s
-Type ":quit"
+Type "q"
 Enter
 Sleep 1.5s

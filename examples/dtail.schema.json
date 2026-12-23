@@ -420,6 +420,11 @@
           "enum": ["emacs", "vi"],
           "description": "Keys of the interactive line editor: emacs (default) or vi, a vi insert/normal mode (same as --edit-mode).",
           "default": "emacs"
+        },
+        "StatusBarDisable": {
+          "type": "boolean",
+          "description": "Do not draw the status bar and input row at the bottom of the terminal in interactive sessions and in the query builder of dmap.",
+          "default": false
         }
       }
     },

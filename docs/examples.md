@@ -173,8 +173,13 @@ If you run `dmap` on a terminal without a query, it opens a query builder instea
 
 ```console
 % dmap --servers serverlist.txt --files '/var/log/dserver/*.log'
-No query given: build one and press Enter to run it. Tab guides through the query, :fields lists the tables and fields found, :help helps, :quit leaves without running.
-query> from STATS select $hostname,max($goroutines) group by $hostname
+```
+
+The line you type at the bottom of the terminal is the query:
+
+```
+ NEW QUERY  6 servers │ /var/log/dserver/*.log                      Tab guides  Enter runs  ? helps
+> from STATS select $hostname,max($goroutines) group by $hostname
 ```
 
 ![dmap-query-builder](images/dmap-query-builder.gif "The dmap query builder")

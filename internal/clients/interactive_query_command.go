@@ -142,13 +142,19 @@ func parseTailCommand(current config.Args, line string) (interactiveCommand, err
 // first (resumesBeforeRun).
 func (c *baseClient) runQueryCommand(tty io.Writer, query string) error {
 	style := styleOf(tty)
+	failed := func() {}
+	if next, _ := c.snapshotConnectionState(); !c.canSwitchWorkload() {
+		next.QueryStr = query
+		failed = c.markNext(tty, next, SessionSpec{Query: query})
+	}
 	outcome, err := c.applyQueryCommand(query)
 	if err != nil {
+		failed()
 		return writeControlLine(tty, style.failure("query failed: "+errorLines(err)))
 	}
 	clientlog.Flush(c.clientLogger())
-	return writeControlLine(tty, style.success("query applied")+"\n"+style.hint("query: ")+
-		style.query(query)+outcome.message(style, c.profile.retry))
+	return c.writeApplied(tty, style.success("query applied")+"\n"+style.hint("query: ")+
+		style.query(query), outcome.message(style, c.profile.retry))
 }
 
 // applyQueryCommand switches the session of interactive dtail to query
@@ -186,7 +192,7 @@ func (c *baseClient) runTailCommand(tty io.Writer, pattern string) error {
 	if args.RegexInvert {
 		message += style.hint(" (inverted)")
 	}
-	return writeControlLine(tty, message+outcome.message(style, c.profile.retry))
+	return c.writeApplied(tty, message, outcome.message(style, c.profile.retry))
 }
 
 // writeQueryState answers :query alone with the query that runs,

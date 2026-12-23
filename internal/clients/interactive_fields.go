@@ -57,8 +57,15 @@ func (c *baseClient) writeFieldsCommand(tty io.Writer, table string) error {
 	}
 	snap := c.prober.catalogSnapshot()
 	lines := fieldsLines(snap, table, now())
-	if w, ok := tty.(editorWriter); ok && table == "" && !fitsScreen(lines, w.screen) {
-		lines = fieldsSummary(snap, now())
+	switch w := tty.(type) {
+	case editorWriter:
+		if table == "" && !fitsScreen(lines, w.screen) {
+			lines = fieldsSummary(snap, now())
+		}
+	case dockAnswers:
+		if table == "" {
+			lines = fieldsSummary(snap, now())
+		}
 	}
 	return writeControlLine(tty, styleOf(tty).fields(lines))
 }
