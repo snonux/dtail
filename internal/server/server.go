@@ -192,9 +192,13 @@ func (s *Server) Start(ctx context.Context) (int, error) {
 	}
 
 	go s.stats.start(ctx)
-	if s.backgroundJobs != nil {
-		go s.backgroundJobs.Start(ctx)
-	}
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		if s.backgroundJobs != nil {
+			s.backgroundJobs.Start(ctx)
+		}
+	}()
 	listenerDone := make(chan struct{})
 	go func() {
 		defer close(listenerDone)
@@ -207,8 +211,26 @@ func (s *Server) Start(ctx context.Context) (int, error) {
 		s.log().Trace("Close listener", closeErr)
 	}
 	<-listenerDone
+	s.waitForBackgroundJobs(jobsDone)
 	// For future use.
 	return 0, nil
+}
+
+// backgroundJobsStopWait bounds how long a shutdown waits for the background
+// jobs.
+const backgroundJobsStopWait = 5 * time.Second
+
+// waitForBackgroundJobs waits until the background jobs, whose context has
+// ended, have returned: dserver exits after Start, and would otherwise cut
+// off the final result a continuous job writes and the log of a failed job.
+func (s *Server) waitForBackgroundJobs(done <-chan struct{}) {
+	timer := time.NewTimer(backgroundJobsStopWait)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		s.log().Warn("Shutting down without waiting any longer for the background jobs")
+	}
 }
 
 // stopSharedWork stops the work that belongs to no session and so is
