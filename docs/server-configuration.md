@@ -102,6 +102,7 @@ A client must complete the SSH handshake within 10 seconds. This limit is fixed.
 | `Server.IdleSessionTimeoutS` | `900` | Seconds without SSH activity after which a connection is closed (`0` or less: `900`). |
 | `Server.MaxLineLength` | `1048576` | Bytes after which a line, or a journal entry, is split into several. |
 | `Server.MaxGlobTargets` | `1000` | Files one glob may expand to (`0` or less: `1000`). |
+| `Server.TimestampFormats` | none | Timestamp formats for `--time` besides the [built-in ones](time-range.md#timestamps), each written as the time 2006-01-02 15:04:05, e.g. `["02.01.2006 15:04:05"]`. Parts: `2006`, `01` or `Jan`, `02` or `_2` (blank padded), `15`, `04`, `05`, `Mon`. |
 | `Server.MaxCommandFrameSize` | `1048576` | Bytes of one command frame (`0` or less: no limit). |
 | `Server.ReadGlobRetryIntervalMs` | `5000` | Retry interval while a glob matches no file yet. |
 | `Server.ReadRetryIntervalMs` | `2000` | Retry interval for reading a file again in tail and cat loops. |

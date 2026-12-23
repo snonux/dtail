@@ -25,6 +25,9 @@ var (
 	// ErrJournalUnsupported indicates that the remote side did not advertise
 	// journal support (protocol.CapabilityJournalV1).
 	ErrJournalUnsupported = errors.New(journalUnsupportedMessage)
+	// ErrTimeRangeUnsupported indicates that the remote side did not advertise
+	// time range support (protocol.CapabilityTimeRangeV1).
+	ErrTimeRangeUnsupported = errors.New(timeRangeUnsupportedMessage)
 	// ErrSessionStartPending indicates that the connection's initial
 	// SESSION START, or the rollback a failed reload deferred to right
 	// after it (restoreStartSpec), still waited for its acknowledgement
@@ -38,6 +41,11 @@ var (
 	ErrSessionRollbackDeferred = errors.New("session start still waiting for its acknowledgement, " +
 		"rolled back once it is acknowledged")
 )
+
+// timeRangeUnsupportedMessage is what the user is told when a spec selects a
+// time range from a server that would ignore it.
+const timeRangeUnsupportedMessage = "--time requires server capability " + protocol.CapabilityTimeRangeV1 +
+	", please update DTail server"
 
 // journalUnsupportedMessage is what the user is told when a spec reads a
 // journal target from a server without journal support.
@@ -255,7 +263,7 @@ func dispatchInitialCommands(ctx context.Context, server string, handler handler
 	interactiveQuery bool, initialSpec sessionspec.Spec, state *committedSessionState,
 	logger logging.Logger) error {
 	if !interactiveQuery || initialSpec.Mode == omode.Unknown {
-		if err := requireJournalCapability(server, handler, initialSpec, defaultCapabilityWait, true); err != nil {
+		if err := requireCapabilities(server, handler, initialSpec, defaultCapabilityWait, true); err != nil {
 			return err
 		}
 		return sendCommandStream(handler, commands)
@@ -373,7 +381,7 @@ func applySessionSpecLocked(ctx context.Context, server string, handler handlers
 	// Only a failed SESSION START (generation 0) is reported to the user and
 	// sets the exit status: it fails the initial workload. A rejected UPDATE
 	// is answered on the interactive TTY and the client keeps running.
-	if err := requireJournalCapability(server, handler, spec, defaultCapabilityWait, generation == 0); err != nil {
+	if err := requireCapabilities(server, handler, spec, defaultCapabilityWait, generation == 0); err != nil {
 		return err
 	}
 
@@ -547,6 +555,23 @@ func requireJournalCapability(server string, handler handlers.Handler, spec sess
 		handler.ReportServerError(journalUnsupportedMessage)
 	}
 	return fmt.Errorf("%w: %s", ErrJournalUnsupported, server)
+}
+
+// requireCapabilities is requireJournalCapability, and the same for
+// protocol.CapabilityTimeRangeV1 if spec selects a time range.
+func requireCapabilities(server string, handler handlers.Handler, spec sessionspec.Spec,
+	timeout time.Duration, report bool) error {
+	if err := requireJournalCapability(server, handler, spec, timeout, report); err != nil {
+		return err
+	}
+	if !spec.HasTimeRange() || handler == nil ||
+		handler.WaitForCapabilities(timeout) && handler.HasCapability(protocol.CapabilityTimeRangeV1) {
+		return nil
+	}
+	if report {
+		handler.ReportServerError(timeRangeUnsupportedMessage)
+	}
+	return fmt.Errorf("%w: %s", ErrTimeRangeUnsupported, server)
 }
 
 // CheckJournalCapability returns ErrJournalUnsupported if spec reads a

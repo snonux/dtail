@@ -715,11 +715,11 @@ func preferContextError(ctx context.Context, err error) error {
 }
 
 // shouldReportConnectionError reports whether err, which ended a connection,
-// still has to be reported to the user. Missing journal support was already
-// reported by requireJournalCapability, and a canceled context is no error of
+// still has to be reported to the user. A missing capability was already
+// reported by requireCapabilities, and a canceled context is no error of
 // the connection.
 func shouldReportConnectionError(ctx context.Context, err error) bool {
-	if errors.Is(err, ErrJournalUnsupported) {
+	if errors.Is(err, ErrJournalUnsupported) || errors.Is(err, ErrTimeRangeUnsupported) {
 		return false
 	}
 	ctxErr := ctx.Err()

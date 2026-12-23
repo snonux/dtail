@@ -197,6 +197,7 @@ AGENTS.md holds only what every task needs. The details of each area are in `doc
 | File Paths With Spaces | [file-paths.md](docs/agents/file-paths.md) | read command paths, `base64%` encoding, commas and newlines in paths |
 | Journal Source Reads | [journal.md](docs/agents/journal.md) | `journal:` targets, `journal-v1`, unit name validation |
 | Probe Command | [probe.md](docs/agents/probe.md) | field discovery, table probes, path listing, the probe sampler |
+| Time Ranges | [time-range.md](docs/agents/time-range.md) | `--time`, timestamp formats, the binary search in log files, `time-range-v1` |
 | Read Progress | [read-progress.md](docs/agents/read-progress.md) | `.syn progress`, `--progress`, the STATS progress fields |
 | Wire Framing | [wire-framing.md](docs/agents/wire-framing.md) | frames, escaping, control frame markers, capabilities, protocol version |
 | Diagnostic Escaping | [diagnostic-escaping.md](docs/agents/diagnostic-escaping.md) | what log details are escaped |
@@ -240,6 +241,7 @@ Design documents for developers are in `docs/dev/` (`probe.md`, `wire_framing.md
 - `/internal/color/`, `/internal/logging/` - Terminal colors, logger interface and messages
 - `/internal/profiling/` - `-profile`/`-cpuprofile`/`-memprofile` capture for the clients
 - `/internal/tools/` - `dtail-tools` subcommands (`benchmark`, `profile`, `pgo`, shared `common`)
+- `/internal/logtime/` - Timestamps of log lines and `--time` ranges
 - Small helpers: `ctxutil`, `lcontext` (grep context), `omode` (operation modes), `options` (read option map), `regex` (line filter, with the DFA in `regex/linematch`), `source`, `user` (no running as root), `version`, and `done.go` (shutdown signal)
 
 ### Key Architectural Patterns

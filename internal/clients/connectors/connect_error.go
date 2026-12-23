@@ -19,7 +19,7 @@ func IsTransientConnectError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	if errors.Is(err, ErrJournalUnsupported) {
+	if errors.Is(err, ErrJournalUnsupported) || errors.Is(err, ErrTimeRangeUnsupported) {
 		return false
 	}
 

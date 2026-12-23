@@ -19,6 +19,7 @@ func run() int {
 	args := config.Args{Mode: omode.MapClient}
 	runner := cli.BindCommonClientFlags(flag.CommandLine, &args)
 	runner.WithBrushFactory(brush.New)
+	cli.BindTimeRangeFlag(flag.CommandLine, &args)
 	flag.IntVar(&args.Timeout, "timeout", 0, "Max time dtail server will collect data until disconnection")
 	flag.StringVar(&args.QueryStr, "query", "", "Map reduce query (without one, on a terminal, the query builder opens)")
 	// Without a query, dmap opens its query builder where it runs on a

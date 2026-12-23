@@ -708,6 +708,13 @@
           "type": "integer",
           "description": "Maximum number of files one read command's glob may dispatch; excess paths are dropped with a warning. 0 or less uses the default.",
           "default": 1000
+        },
+        "TimestampFormats": {
+          "type": "array",
+          "description": "Timestamp formats of log files that --time tries before the built-in ones, written as the reference time 2006-01-02 15:04:05 of Go's time package, e.g. \"02.01.2006 15:04:05\".",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

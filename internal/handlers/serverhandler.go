@@ -183,6 +183,9 @@ func checkServerHandlerInputs(ctx context.Context, user *user.User, dependencies
 	}
 	// dserver checks this once at startup already (server.New); the check
 	// stays here for every other runtime that builds a handler.
+	if err := ValidateTimestampFormats(dependencies.ServerConfig); err != nil {
+		return err
+	}
 	return ValidateOutputBufferConfig(dependencies.ServerConfig)
 }
 

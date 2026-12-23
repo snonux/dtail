@@ -125,6 +125,16 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
     --grep ERROR '/var/log/app/*.log'
 ```
 
+### Searching a time range
+
+`--time` reads only the lines of a time range, here from 12:30:00 to 13:00:59 today. DTail finds them by their timestamps with a binary search, so this is fast also in very large files:
+
+```console
+% dgrep --servers serverlist.txt --time 12:30..13:00 --grep ERROR --files "/var/log/app/*.log"
+```
+
+`dcat` and `dmap` have the same option. See [time ranges](./time-range.md).
+
 ### Fast regular expressions
 
 `dgrep` and `dtail` match regular expressions with DTail's own fast matcher. There is nothing to turn on, and existing expressions keep working: the syntax and the matching lines are those of Go's [`regexp`](https://pkg.go.dev/regexp/syntax). An alternation, a case-insensitive search or a character class is therefore a normal thing to use on large logs:

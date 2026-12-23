@@ -27,6 +27,8 @@ type readerFactoryOptions struct {
 	logger         logging.Logger
 	// progress counts the bytes a snapshot read consumes; nil counts none.
 	progress fs.ByteCounter
+	// time limits a snapshot read to a time window; nil reads everything.
+	time *fs.TimeSelection
 }
 
 type readerFactory func(readerFactoryOptions) (fs.FileReader, readLimiter, error)
@@ -58,7 +60,7 @@ func makeReader(options readerFactoryOptions, mode omode.Mode, seekEOF bool) (fs
 	if options.target != nil && options.target.Kind == fs.JournalKind {
 		// Journal entries are cut at MaxLineLength like file lines.
 		return journal.NewReader(journal.ReaderOptions{
-			Args:           journal.UnitArgs(options.path),
+			Args:           append(journal.UnitArgs(options.path), journalTimeArgs(options.time)...),
 			SourceID:       options.path,
 			Follow:         mode == omode.TailClient,
 			ServerMessages: options.serverMessages,
@@ -75,9 +77,26 @@ func makeReader(options readerFactoryOptions, mode omode.Mode, seekEOF bool) (fs
 		ServerMessages: options.serverMessages,
 		SeekEOF:        seekEOF,
 		Progress:       options.progress,
+		Time:           options.time,
 		MaxLineLength:  options.maxLineLength,
 		Logger:         options.logger,
 	})
+}
+
+// journalTimeArgs returns the journalctl arguments that select the entries of
+// a time window. journalctl includes the end, which it takes in microseconds.
+func journalTimeArgs(selection *fs.TimeSelection) []string {
+	var args []string
+	if selection == nil {
+		return args
+	}
+	if selection.Window.HasFrom() {
+		args = append(args, "--since", selection.Window.From.String())
+	}
+	if selection.Window.HasTo() {
+		args = append(args, "--until", selection.Window.To.String()+".999999")
+	}
+	return args
 }
 
 func readerFactoryFor(mode omode.Mode) readerFactory {

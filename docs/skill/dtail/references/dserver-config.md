@@ -41,6 +41,7 @@ One JSON file (`-cfg`, usually `/etc/dserver/dtail.json`) with `Common`, `Server
 | `Server.IdleSessionTimeoutS` | 900 | rolling; closes ~960-990 s after last activity |
 | `Server.MaxLineLength` | 1048576 | longer lines split with a warning |
 | `Server.MaxGlobTargets` | 1000 | glob cap per read |
+| `Server.TimestampFormats` | none | extra timestamp formats for `--time`, e.g. `["02.01.2006 15:04:05"]` |
 | `Server.MaxCommandFrameSize` | 1048576 | |
 | `Server.ReadGlobRetryIntervalMs`, `ReadRetryIntervalMs` | 5000, 2000 | |
 | `Server.OutputBufferMaxBytes` | 2097152 | >= `MaxLineLength` + 128 KiB or dserver refuses to start |
