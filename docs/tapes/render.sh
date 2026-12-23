@@ -12,7 +12,8 @@
 # logs/app.log about every 0.3 s. Every server also has three monthly gzip
 # archives in logs/archive/ (about 540 MB of lines in all), written once and
 # hard-linked into each server, so that reading them takes a few seconds and
-# the read progress (--progress) shows. The client side runs with a demo HOME: its
+# the read progress (--progress) shows, and the last of them uncompressed, for
+# the binary search of --time and the regex timings. The client side runs with a demo HOME: its
 # own SSH key, a known_hosts file trusting the six servers, a DTail config
 # (hostname "demo", log level warn), a neutral `$ ` prompt and servers.txt.
 # So the GIFs show neither the real host name, user, paths nor SSH agent.
@@ -123,7 +124,7 @@ _start_server() {
     fi
     "$TAPE_DIR/demo-logs.sh" init "$dir" $((index + 1)) "$slow"
     mkdir -p "$dir/logs/archive"
-    ln "$ROOT"/archive/*.log.gz "$dir/logs/archive/"
+    ln "$ROOT"/archive/*.log.gz "$ROOT"/archive/*.log "$dir/logs/archive/"
     cat >"$dir/dserver.json" <<EOF
 {
   "Common": {
@@ -179,6 +180,7 @@ _setup_archive() {
     for pid in "${writers[@]}"; do
         wait "$pid"
     done
+    gunzip -c "$ROOT/archive/app-202610.log.gz" >"$ROOT/archive/app-202610.log"
 }
 
 _setup_fleet() {

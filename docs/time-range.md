@@ -10,6 +10,10 @@ Selecting a Time Range
     --query 'from STATS select $hostname,max($goroutines) group by $hostname'
 ```
 
+![time-range](images/time-range.gif "dgrep and dmap with --time")
+
+The animation reads one minute, then half an hour, of a log with 1.5 million lines on each of six servers.
+
 ## Time ranges
 
 | `--time` | Lines |
