@@ -1,6 +1,7 @@
 *_proprietary.go
 *_proprietary_test.go
 *.csv
+!docs/reports/**/*.csv
 *.tmp
 *.out
 .serena

@@ -30,6 +30,8 @@ type ClientRuntime struct {
 	profileEnabled bool
 	// interrupted is set once Cancel ended the client's work early.
 	interrupted atomic.Bool
+	// outputWritten is set once Stop saw the loggers write their last output.
+	outputWritten bool
 }
 
 // NewClientRuntime starts logging and profiling for a client command.
@@ -157,6 +159,7 @@ func (r *ClientRuntime) Stop() {
 	}
 	if !r.interrupted.Load() {
 		r.wg.Wait()
+		r.outputWritten = true
 		return
 	}
 	stopped := make(chan struct{})
@@ -168,8 +171,19 @@ func (r *ClientRuntime) Stop() {
 	defer timer.Stop()
 	select {
 	case <-stopped:
+		r.outputWritten = true
 	case <-timer.C:
 	}
+}
+
+// OutputError returns the first error of writing the client's output, known
+// once Stop returned. After a Stop that gave up on a blocked output it is
+// nil: the logger still waits for its last write then.
+func (r *ClientRuntime) OutputError() error {
+	if !r.outputWritten || dlog.Client == nil {
+		return nil
+	}
+	return dlog.Client.OutputError()
 }
 
 func (r *ClientRuntime) stopPProf() {

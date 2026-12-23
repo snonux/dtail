@@ -120,6 +120,15 @@ func New(cfg config.RuntimeConfig, loggers handlers.HandlerLoggers, backgroundJo
 		return nil, fmt.Errorf("resolve server hostname: %w", err)
 	}
 
+	for name, limit := range map[string]int{
+		"MaxConcurrentCats":  cfg.Server.MaxConcurrentCats,
+		"MaxConcurrentTails": cfg.Server.MaxConcurrentTails,
+	} {
+		if limit < 1 {
+			return nil, fmt.Errorf("invalid server configuration: %s must be at least 1, got %d", name, limit)
+		}
+	}
+
 	s := Server{
 		cfg:          cfg,
 		logger:       logger,

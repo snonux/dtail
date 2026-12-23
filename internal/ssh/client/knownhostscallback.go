@@ -112,6 +112,9 @@ type KnownHostsCallback struct {
 	// close idempotent and race-free without any additional locking.
 	trustAllOnce   sync.Once
 	untrustedHosts map[string]bool
+	// declinedKeys holds, by server, the key the user declined last: it is
+	// refused without another question when the client connects again.
+	declinedKeys   map[string]string
 	mutex          *sync.Mutex
 	logger         logging.Logger
 	promptLogger   logging.Logger
@@ -227,6 +230,7 @@ func NewKnownHostsCallback(knownHostsPath string, trustAllHosts bool,
 		unknownCh:       make(chan unknownHost),
 		trustAllHostsCh: make(chan struct{}),
 		untrustedHosts:  untrustedHosts,
+		declinedKeys:    make(map[string]string),
 		mutex:           &sync.Mutex{},
 		logger:          logging.OrNop(logger),
 		promptLogger:    logging.OrNop(promptLogger),
@@ -315,6 +319,9 @@ func (c *KnownHostsCallback) Wrap(ctx context.Context) ssh.HostKeyCallback {
 				"Remove its entry from that file, or pass --trustChangedHostKeys to replace it: %w",
 				server, c.knownHostsPath, err)
 		}
+		if c.declined(server, key) {
+			return fmt.Errorf("host key of %s was declined before: %w", server, err)
+		}
 		// Keep host trust discovery diagnostics out of normal command output.
 		// In trust-all and plain modes this warning can corrupt tool output.
 		c.logger.Debug("Encountered unknown host", unknown.server, unknown.remote.String())
@@ -342,8 +349,19 @@ func (c *KnownHostsCallback) Wrap(ctx context.Context) ssh.HostKeyCallback {
 		c.mutex.Lock()
 		defer c.mutex.Unlock()
 		c.untrustedHosts[server] = true
+		c.declinedKeys[server] = string(key.Marshal())
 		return err
 	}
+}
+
+// declined reports whether the user declined key for server before. A client
+// that follows files connects again and again, and asked each time, holding
+// back the output of all servers. Another key is a new question.
+func (c *KnownHostsCallback) declined(server string, key ssh.PublicKey) bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	declined, ok := c.declinedKeys[server]
+	return ok && declined == string(key.Marshal())
 }
 
 // PromptAddHosts collects the unknown hosts that Wrap reports into batches

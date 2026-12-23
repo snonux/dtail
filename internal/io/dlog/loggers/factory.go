@@ -13,14 +13,17 @@ var factoryMutex sync.Mutex
 type Options struct {
 	LogDir     string
 	LogPayload bool
+	// PlainOutput keeps diagnostics out of a stdout that is no terminal:
+	// they go to stderr (--plain).
+	PlainOutput bool
 }
 
 type loggerConstructor func(Strategy, Options) Logger
 
 var loggerRegistry = map[string]loggerConstructor{
 	"none": func(Strategy, Options) Logger { return none{} },
-	"stdout": func(Strategy, Options) Logger {
-		return newStdout()
+	"stdout": func(_ Strategy, options Options) Logger {
+		return newStdout(options.PlainOutput)
 	},
 	"file": func(strategy Strategy, options Options) Logger {
 		return newFile(strategy, options.LogDir)
@@ -43,8 +46,8 @@ func Factory(sourceName, loggerName string, logRotation Strategy, options Option
 	if !ok {
 		return nil, fmt.Errorf("unsupported logger type %q", loggerName)
 	}
-	id := fmt.Sprintf("sourceName:%s,fileBase:%s,loggerName:%s,logDir:%s,logPayload:%t", sourceName,
-		logRotation.FileBase, loggerName, options.LogDir, options.LogPayload)
+	id := fmt.Sprintf("sourceName:%s,fileBase:%s,loggerName:%s,logDir:%s,logPayload:%t,plainOutput:%t", sourceName,
+		logRotation.FileBase, loggerName, options.LogDir, options.LogPayload, options.PlainOutput)
 	if factoryMap == nil {
 		factoryMap = make(map[string]Logger)
 	}

@@ -271,6 +271,11 @@ func SelectableTable(name string) bool {
 
 func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
 	remaining, found := tokensConsume(tokens)
+	// A where at the very end of the query has always been accepted as no
+	// condition. In front of another clause its condition is missing.
+	if len(found) == 0 && len(remaining) > 0 {
+		return remaining, errors.New(invalidQuery + "expected condition after 'where'")
+	}
 	var err error
 	q.Where, err = makeWhereConditions(found)
 	return remaining, err
@@ -278,6 +283,9 @@ func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
 
 func (q *Query) parseSetClause(tokens []token) ([]token, error) {
 	remaining, found := tokensConsume(tokens)
+	if len(found) == 0 {
+		return remaining, errors.New(invalidQuery + "expected condition after 'set'")
+	}
 	var err error
 	q.Set, err = makeSetConditions(found)
 	return remaining, err
@@ -291,6 +299,9 @@ func (q *Query) parseGroupClause(tokens []token) ([]token, error) {
 	remaining, found := tokensConsume(tokens)
 	if err := rejectStrayBy("group", found); err != nil {
 		return remaining, err
+	}
+	if len(found) == 0 {
+		return remaining, errors.New(invalidQuery + "expected field name in 'group' clause")
 	}
 	fields := make([]string, 0, len(found))
 	for _, field := range found {
@@ -328,9 +339,8 @@ func (q *Query) parseOrderClause(tokens []token, reverse bool) ([]token, error) 
 		return remaining, orderWordError(reverse, extra[0])
 	}
 	q.OrderBy = found[0].str
-	if reverse {
-		q.ReverseOrder = true
-	}
+	// The last order or rorder clause decides, for the field and the direction.
+	q.ReverseOrder = reverse
 	return remaining, nil
 }
 

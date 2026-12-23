@@ -159,6 +159,9 @@ func csvProbeSources(sample ProbeSample) (ProbeSample, [][]string) {
 	sources := make(map[string]*csvProbeSource)
 	var order []string
 	for _, line := range sample.Lines {
+		if line.Line == "" {
+			continue // The parser skips blank lines.
+		}
 		source, ok := sources[line.SourceID]
 		if !ok {
 			sources[line.SourceID] = newCSVProbeSource(line.Line)
@@ -172,7 +175,7 @@ func csvProbeSources(sample ProbeSample) (ProbeSample, [][]string) {
 
 	var kept ProbeSample
 	for _, line := range sample.Lines {
-		if sources[line.SourceID].plausible() {
+		if source, ok := sources[line.SourceID]; ok && source.plausible() {
 			kept.Lines = append(kept.Lines, line)
 		}
 	}

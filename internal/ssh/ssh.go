@@ -71,14 +71,6 @@ func EncodePrivateKeyToPEM(privateKey *rsa.PrivateKey) []byte {
 	return pem.EncodeToMemory(&block)
 }
 
-// Agent used for SSH auth. The returned io.Closer owns the underlying
-// ssh-agent connection and MUST be closed by the caller once the returned
-// AuthMethod is no longer needed (i.e. after the final SSH handshake that
-// uses it has completed).
-func Agent(logger logging.Logger) (gossh.AuthMethod, io.Closer, error) {
-	return AgentWithKeyIndex(-1, logger)
-}
-
 // AgentSignersWithKeyIndex returns SSH agent signers together with an
 // io.Closer that owns the underlying ssh-agent connection.
 //
@@ -140,18 +132,6 @@ func AgentSignersWithKeyIndex(keyIndex int, logger logging.Logger) ([]gossh.Sign
 	return []gossh.Signer{signers[keyIndex]}, sshAgent, nil
 }
 
-// AgentWithKeyIndex used for SSH auth with a specific key index from the agent.
-// The caller owns the returned io.Closer; see AgentSignersWithKeyIndex for
-// lifetime semantics.
-// If keyIndex is -1, all keys are used. Otherwise, only the specified key is used.
-func AgentWithKeyIndex(keyIndex int, logger logging.Logger) (gossh.AuthMethod, io.Closer, error) {
-	signers, closer, err := AgentSignersWithKeyIndex(keyIndex, logger)
-	if err != nil {
-		return nil, closer, err
-	}
-	return gossh.PublicKeys(signers...), closer, nil
-}
-
 // PrivateKeySigner returns an SSH signer from the provided private key file.
 func PrivateKeySigner(keyFile string) (gossh.Signer, error) {
 	buffer, err := os.ReadFile(keyFile)
@@ -176,36 +156,4 @@ func PrivateKeySigner(keyFile string) (gossh.Signer, error) {
 		}
 	}
 	return key, nil
-}
-
-// KeyFile returns the key as a SSH auth method.
-func KeyFile(keyFile string) (gossh.AuthMethod, error) {
-	key, err := PrivateKeySigner(keyFile)
-	if err != nil {
-		return nil, err
-	}
-
-	// Key phrase support disabled as password will be printed to stdout!
-	/*
-		if err == nil {
-			return gossh.PublicKeys(key), nil
-		}
-
-		keyPhrase := EnterKeyPhrase(keyFile)
-		key, err = gossh.ParsePrivateKeyWithPassphrase(buffer, keyPhrase)
-		if err != nil {
-			return nil, err
-		}
-	*/
-
-	return gossh.PublicKeys(key), nil
-}
-
-// PrivateKey returns the private key as a SSH auth method.
-func PrivateKey(keyFile string) (gossh.AuthMethod, error) {
-	signer, err := KeyFile(keyFile)
-	if err != nil {
-		return nil, err
-	}
-	return gossh.AuthMethod(signer), nil
 }

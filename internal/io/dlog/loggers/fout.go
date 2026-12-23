@@ -36,10 +36,11 @@ var _ Pauser = (*fout)(nil)
 var _ Rotator = (*fout)(nil)
 var _ OutputHolder = (*fout)(nil)
 var _ RawBytesWriter = (*fout)(nil)
+var _ OutputErrorReporter = (*fout)(nil)
 
 // newFout builds the default client logger from injected process options.
 func newFout(strategy Strategy, options Options) *fout {
-	return newFoutWithSinks(newFile(strategy, options.LogDir), newStdout(), options.LogPayload)
+	return newFoutWithSinks(newFile(strategy, options.LogDir), newStdout(options.PlainOutput), options.LogPayload)
 }
 
 // newFdata builds the "fdata" logger: fout with the diagnostics in the file
@@ -176,6 +177,14 @@ func (f *fout) HoldOutput(take func(w io.Writer, p []byte) bool) {
 	if holder, ok := f.stdout.(OutputHolder); ok {
 		holder.HoldOutput(take)
 	}
+}
+
+// OutputError returns the first write error of the terminal half.
+func (f *fout) OutputError() error {
+	if reporter, ok := f.stdout.(OutputErrorReporter); ok {
+		return reporter.OutputError()
+	}
+	return nil
 }
 
 func (f *fout) Rotate() {

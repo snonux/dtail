@@ -189,67 +189,6 @@ type ComparisonEntry struct {
 	ChangePercent float64
 }
 
-// CompareResults compares baseline results with current results
-func CompareResults(baseline, current []BenchmarkResult) ComparisonReport {
-	// Create maps for easy lookup
-	baselineMap := make(map[string]BenchmarkResult)
-	for _, result := range baseline {
-		key := fmt.Sprintf("%s:%s", result.Tool, result.Operation)
-		baselineMap[key] = result
-	}
-
-	currentMap := make(map[string]BenchmarkResult)
-	for _, result := range current {
-		key := fmt.Sprintf("%s:%s", result.Tool, result.Operation)
-		currentMap[key] = result
-	}
-
-	report := ComparisonReport{
-		Improvements: []ComparisonEntry{},
-		Regressions:  []ComparisonEntry{},
-		Unchanged:    []ComparisonEntry{},
-	}
-
-	// Compare each current result with baseline
-	for key, currentResult := range currentMap {
-		baselineResult, exists := baselineMap[key]
-		if !exists {
-			continue // Skip new benchmarks
-		}
-
-		// Calculate percentage change
-		changePercent := ((float64(currentResult.Duration) - float64(baselineResult.Duration)) / float64(baselineResult.Duration)) * 100
-
-		entry := ComparisonEntry{
-			Tool:          currentResult.Tool,
-			Operation:     currentResult.Operation,
-			BaselineDur:   baselineResult.Duration,
-			CurrentDur:    currentResult.Duration,
-			ChangePercent: changePercent,
-		}
-
-		// Categorize based on change threshold (10%)
-		switch {
-		case changePercent < -10:
-			report.Improvements = append(report.Improvements, entry)
-		case changePercent > 10:
-			report.Regressions = append(report.Regressions, entry)
-		default:
-			report.Unchanged = append(report.Unchanged, entry)
-		}
-	}
-
-	// Sort by change percentage
-	sort.Slice(report.Improvements, func(i, j int) bool {
-		return report.Improvements[i].ChangePercent < report.Improvements[j].ChangePercent
-	})
-	sort.Slice(report.Regressions, func(i, j int) bool {
-		return report.Regressions[i].ChangePercent > report.Regressions[j].ChangePercent
-	})
-
-	return report
-}
-
 // WriteComparisonReport writes a comparison report to a file
 func WriteComparisonReport(report ComparisonReport, filename string) error {
 	output := "# Performance Comparison Report\n\n"

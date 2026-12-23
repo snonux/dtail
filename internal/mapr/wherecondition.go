@@ -126,6 +126,9 @@ func makeWhereConditions(tokens []token) (where []whereCondition, err error) {
 		where = append(where, wc)
 		if len(tokens) > 0 && isBareWord(tokens[0], "and") {
 			tokens = tokens[1:]
+			if len(tokens) == 0 {
+				return nil, errors.New(invalidQuery + "expected condition after 'and' in 'where' clause")
+			}
 		}
 	}
 	return where, nil
@@ -181,23 +184,13 @@ func (wc *whereCondition) fill(tokens []token) ([]token, error) {
 				"Expected bareword at 'where' clause's lValue: " + tokens[0].str)
 		}
 
-		if f, err := strconv.ParseFloat(wc.lString, 64); err == nil {
-			wc.lFloat = f
-			wc.lType = Float
-		} else {
-			wc.lType = Field
-		}
+		wc.lType, wc.lFloat = floatOperand(wc.lString)
 
 		if !tokens[2].isBareword {
 			return nil, errors.New(invalidQuery +
 				"Expected bareword at 'where' clause's rValue: " + tokens[2].str)
 		}
-		if f, err := strconv.ParseFloat(wc.rString, 64); err == nil {
-			wc.rFloat = f
-			wc.rType = Float
-		} else {
-			wc.rType = Field
-		}
+		wc.rType, wc.rFloat = floatOperand(wc.rString)
 		return tokens[3:], nil
 	}
 
@@ -205,6 +198,20 @@ func (wc *whereCondition) fill(tokens []token) ([]token, error) {
 	wc.rType = stringOperandType(tokens[2])
 
 	return tokens[3:], nil
+}
+
+// floatOperand tells what an operand of a numeric operation is: a plain
+// decimal number (isNumericLiteral), in backticks or not, or a field, which
+// names such as inf and nan are too.
+func floatOperand(str string) (fieldType, float64) {
+	if !isNumericLiteral(str) {
+		return Field, 0
+	}
+	f, err := strconv.ParseFloat(str, 64)
+	if err != nil {
+		return Field, 0
+	}
+	return Float, f
 }
 
 // stringOperandType tells what an operand of a string operation is: a quoted

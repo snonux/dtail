@@ -7,7 +7,7 @@ Exit statuses of `dcat` and `dgrep`
 |---|---|
 | `0` | Every server read what was asked. |
 | `1` | A connection or session failed, or the client could not start. See [Status 1](#status-1-connection-and-session-failures). |
-| `2` | A server reported a failed command, or the command line had an invalid flag. See [Status 2](#status-2-failed-commands). |
+| `2` | A server reported a failed command, the output could not be written, or the command line had an invalid flag. See [Status 2](#status-2-failed-commands). |
 
 Unlike `grep`, which exits `1` when nothing matched, `dgrep` exits `0` then.
 
@@ -46,6 +46,10 @@ The client exits `2` when a server reports that a command failed:
 
 The output of the other files and servers is still printed. The server's warnings name the reason, and its log has the details. Both settings are described in the [Server Configuration Guide](./server-configuration.md).
 
+### Output that could not be written
+
+Every client (`dcat`, `dgrep`, `dtail` and `dmap`) also exits with at least `2` when writing its output to stdout failed, for example because the disk is full. It names the error on stderr. A reader that closes the pipe early (`dgrep ... | head`) ends the client by `SIGPIPE`, as usual.
+
 ### In an `--interactive-query` session
 
 A failure that reached the client counts for the whole session, even if it belonged to an earlier workload that a `:reload` has replaced since. A failure that `dserver` still had queued for the replaced workload when the reload took effect is dropped along with that workload's other output, and does not count. A workload cancelled by a reload reports no further failures.
@@ -70,7 +74,7 @@ In `--plain` server mode, a log line that starts with `.syn command failed`, or 
 
 ## The other clients
 
-These statuses apply to `dcat` and `dgrep` only:
+Apart from [output that could not be written](#output-that-could-not-be-written), these statuses apply to `dcat` and `dgrep` only:
 
 * `dtail` follows files and reconnects, so failed reads and sessions cut short do not change its exit status.
 * `dmap` keeps its exit status too. It logs a `WARN` line that the result may lack data and still prints and writes what it received. The scheduled and continuous jobs of `dserver` handle failures themselves, see [scheduled-jobs.md](./scheduled-jobs.md#scheduled-jobs-failures-and-retries).

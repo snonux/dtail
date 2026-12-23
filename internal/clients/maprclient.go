@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mimecast/dtail/internal/clients/clientlog"
@@ -67,6 +68,12 @@ type MaprClient struct {
 	// events of a JSON control channel, or the result of its query
 	// request. Set before Start.
 	resultSink func(controlResult)
+	// partialShown is set while the last table printed carries the note that
+	// it is not final (partialNote).
+	partialShown atomic.Bool
+	// readCompletely reports whether every file was read when the client
+	// finished (explainEmptyResult). Set by finish.
+	readCompletely bool
 }
 
 type outfileReportState struct {
@@ -296,6 +303,8 @@ func (c *MaprClient) finish(ctxErr error, status int) int {
 	if reasons := c.incompleteResultReasons(); len(reasons) > 0 {
 		c.clientLogger().Warn("The mapreduce result may be incomplete", strings.Join(reasons, "; "))
 	}
+	outcome := c.scheduledQueryOutcome(ctxErr, status)
+	c.readCompletely = outcome.incomplete == "" && len(outcome.fileFailures) == 0
 	// Publish already-received data even if the connections were canceled.
 	c.clientLogger().Debug("Writing final mapreduce result")
 	if err := c.reportResults(true); err != nil {
@@ -646,7 +655,7 @@ func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.Sess
 		out.Debug("Discarding stale mapreduce result", "generation", snapshot.Generation)
 		return nil
 	}
-	if !changed {
+	if !changed && (!finalResult || !c.partialShown.Load()) {
 		out.Debug("Result hasn't changed compared to last time...")
 		return nil
 	}
@@ -658,7 +667,10 @@ func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.Sess
 
 	rawQuery := c.runtime.output.PaintMaprRawQuery(snapshot.Query.RawQuery)
 	clientlog.Raw(out, fmt.Sprintf("%s\n", rawQuery))
-	if note := c.partialNote(finalResult); note != "" {
+	note := c.partialNote(finalResult)
+	// A final result equal to one shown as partial is printed again.
+	c.partialShown.Store(note != "")
+	if note != "" {
 		clientlog.Raw(out, note+"\n")
 	}
 

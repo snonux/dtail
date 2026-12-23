@@ -30,11 +30,6 @@ func PaintStrBg(text string, bg BgColor) string {
 	return fmt.Sprintf("%s%s%s", bg, text, BgDefault)
 }
 
-// PaintStrAttr adds a given attribute to a given text, such as "bold" or "italic".
-func PaintStrAttr(text string, attr Attribute) string {
-	return fmt.Sprintf("%s%s%s", attr, text, AttrReset)
-}
-
 // Paint paints a given text in a given foreground/background color combination.
 func Paint(sb *strings.Builder, text string, fg FgColor, bg BgColor) {
 	sb.WriteString(string(fg))
@@ -46,12 +41,6 @@ func Paint(sb *strings.Builder, text string, fg FgColor, bg BgColor) {
 	if trimmed != text {
 		sb.WriteByte('\n')
 	}
-}
-
-// Reset background and foreground colors.
-func Reset(sb *strings.Builder) {
-	sb.WriteString(string(BgDefault))
-	sb.WriteString(string(FgDefault))
 }
 
 // PaintWithAttr starts painting a given text in a given foreground/background/
@@ -93,11 +82,4 @@ func PaintWithAttrs(sb *strings.Builder, text string, fg FgColor, bg BgColor,
 	if trimmed != text {
 		sb.WriteByte('\n')
 	}
-}
-
-// ResetWithAttr resets background, foreground and attributes.
-func ResetWithAttr(sb *strings.Builder) {
-	sb.WriteString(string(AttrReset))
-	sb.WriteString(string(BgDefault))
-	sb.WriteString(string(FgDefault))
 }

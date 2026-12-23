@@ -8,6 +8,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"golang.org/x/term"
 )
 
 const (
@@ -40,7 +42,12 @@ type stdout struct {
 	// flushPending covers both an unread dirty notification and an armed
 	// timer. Protected by mutex, it coalesces a burst into one notification.
 	flushPending bool
-	dirtyCh      chan struct{}
+	// diagnostics, if set, takes the log lines instead of the sink, unless
+	// the output is redirected (--plain, see newStdout).
+	diagnostics io.Writer
+	// writeErr is the first error of writing to the sink (OutputError).
+	writeErr error
+	dirtyCh  chan struct{}
 }
 
 var _ Logger = (*stdout)(nil)
@@ -49,9 +56,17 @@ var _ Pauser = (*stdout)(nil)
 var _ RawBytesWriter = (*stdout)(nil)
 var _ OutputRedirector = (*stdout)(nil)
 var _ OutputHolder = (*stdout)(nil)
+var _ OutputErrorReporter = (*stdout)(nil)
 
-func newStdout() *stdout {
-	return newStdoutWriter(os.Stdout)
+// newStdout builds the logger of os.Stdout. With plainOutput, diagnostics go
+// to stderr if stdout is no terminal: it then is a copy of the files read,
+// into which a log line such as "trying again in 2s" must not get.
+func newStdout(plainOutput bool) *stdout {
+	s := newStdoutWriter(os.Stdout)
+	if plainOutput && !term.IsTerminal(int(os.Stdout.Fd())) {
+		s.diagnostics = os.Stderr
+	}
+	return s
 }
 
 // newStdoutWriter builds a stdout logger over an arbitrary sink. Production
@@ -133,7 +148,8 @@ func (s *stdout) RawBytes(message []byte) {
 	if s.waitUnpaused(func() []byte { return message }) {
 		return
 	}
-	_, _ = s.writer.Write(message)
+	_, err := s.writer.Write(message)
+	s.keepError(err)
 	s.armIdleFlush()
 }
 
@@ -144,14 +160,51 @@ func (s *stdout) log(message string, nl bool) {
 		return
 	}
 
-	// Buffered writes into the bufio.Writer batch many lines into one write
-	// syscall. Errors are intentionally ignored: a logger that cannot write to
-	// stdout has nowhere to report the failure.
-	_, _ = s.writer.WriteString(message)
-	if nl {
-		_ = s.writer.WriteByte('\n')
+	if nl && s.diagnostics != nil && s.redirect == nil {
+		// In order with the payload, should both end in the same place.
+		s.flushWriter()
+		_, _ = s.diagnostics.Write(heldText(message, nl))
+		return
 	}
+
+	// Buffered writes into the bufio.Writer batch many lines into one write
+	// syscall.
+	_, err := s.writer.WriteString(message)
+	if nl && err == nil {
+		err = s.writer.WriteByte('\n')
+	}
+	s.keepError(err)
 	s.armIdleFlush()
+}
+
+// flushWriter flushes the buffer. It is called with mutex held.
+func (s *stdout) flushWriter() {
+	s.keepError(s.writer.Flush())
+}
+
+// keepError remembers the first write error for OutputError and makes the
+// buffer usable again: a bufio.Writer keeps its first error for good and
+// would drop all later output, also once the disk has space again. What was
+// buffered is lost. It is called with mutex held.
+func (s *stdout) keepError(err error) {
+	if err == nil {
+		return
+	}
+	if s.writeErr == nil {
+		s.writeErr = err
+	}
+	if s.redirect != nil {
+		s.writer.Reset(s.redirect)
+		return
+	}
+	s.writer.Reset(s.sink)
+}
+
+// OutputError returns the first error of writing the output.
+func (s *stdout) OutputError() error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.writeErr
 }
 
 // armIdleFlush is called with mutex held. Flush/Pause leave a pending timer
@@ -166,7 +219,7 @@ func (s *stdout) armIdleFlush() {
 func (s *stdout) flushIdle() {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	_ = s.writer.Flush()
+	s.flushWriter()
 	s.flushPending = false
 }
 
@@ -245,7 +298,8 @@ func (o heldOutput) Write(p []byte) (int, error) {
 		return 0, heldOutputPaused{}
 	}
 	_, err := s.writer.Write(p)
-	_ = s.writer.Flush()
+	s.keepError(err)
+	s.flushWriter()
 	return len(p), err
 }
 
@@ -255,7 +309,7 @@ func (s *stdout) Pause() {
 	// preserving the ordering the unbuffered path used to give for free.
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	_ = s.writer.Flush()
+	s.flushWriter()
 	s.pauseDepth++
 }
 
@@ -281,7 +335,7 @@ func (s *stdout) Resume() {
 func (s *stdout) RedirectOutput(w io.Writer) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	_ = s.writer.Flush()
+	s.flushWriter()
 	if s.redirect != nil {
 		s.redirect.flushTail()
 		s.redirect = nil
@@ -336,7 +390,7 @@ func (l *wholeLines) flushTail() {
 func (s *stdout) Flush() {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	_ = s.writer.Flush()
+	s.flushWriter()
 }
 
 func (*stdout) SupportsColors() bool { return true }

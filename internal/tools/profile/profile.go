@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -27,7 +28,13 @@ type Config struct {
 
 // Run executes the profiling command
 func Run() error {
-	cfg := parseFlags()
+	cfg, err := parseFlags(flag.CommandLine, os.Args[1:])
+	if err != nil {
+		return err
+	}
+	if cfg.NoColor {
+		common.DisableColor()
+	}
 
 	// Create directories
 	if err := common.EnsureDirectory(cfg.ProfileDir); err != nil {
@@ -53,30 +60,72 @@ func Run() error {
 	}
 }
 
-func parseFlags() *Config {
+// profiledCommands are the commands the quick and full modes can profile.
+var profiledCommands = []string{"dcat", "dgrep", "dmap"}
+
+func parseFlags(flags *flag.FlagSet, args []string) (*Config, error) {
 	cfg := &Config{
-		Commands: []string{"dcat", "dgrep", "dmap"},
+		Commands: profiledCommands,
 		Timeout:  30 * time.Second,
 	}
 
-	flag.StringVar(&cfg.Mode, "mode", "quick", "Profile mode: quick, full, dmap, analyze, list")
-	flag.StringVar(&cfg.ProfileDir, "dir", "profiles", "Profile output directory")
-	flag.StringVar(&cfg.TestDataDir, "testdata", "testdata", "Test data directory")
-	flag.IntVar(&cfg.Runs, "runs", 1, "Number of profiling runs")
-	flag.BoolVar(&cfg.NoColor, "nocolor", false, "Disable colored output")
-	flag.DurationVar(&cfg.Timeout, "timeout", cfg.Timeout, "Timeout for profiling runs")
+	flags.StringVar(&cfg.Mode, "mode", "quick", "Profile mode: quick, full, dmap, analyze, list")
+	flags.StringVar(&cfg.ProfileDir, "dir", "profiles", "Profile output directory")
+	flags.StringVar(&cfg.TestDataDir, "testdata", "testdata", "Test data directory")
+	flags.IntVar(&cfg.Runs, "runs", 1, "Number of profiling runs")
+	flags.BoolVar(&cfg.NoColor, "nocolor", false, "Disable colored output")
+	flags.DurationVar(&cfg.Timeout, "timeout", cfg.Timeout, "Timeout for profiling runs")
 
 	// Custom command list
 	var cmdList string
-	flag.StringVar(&cmdList, "commands", "", "Comma-separated list of commands to profile")
+	flags.StringVar(&cmdList, "commands", "", "Comma-separated list of commands to profile in the quick and full modes (default dcat,dgrep,dmap)")
 
-	flag.Parse()
-
-	if cmdList != "" {
-		cfg.Commands = strings.Split(cmdList, ",")
+	if err := flags.Parse(args); err != nil {
+		return nil, err
 	}
 
-	return cfg
+	if cmdList != "" {
+		var err error
+		if cfg.Commands, err = parseCommands(cmdList); err != nil {
+			return nil, err
+		}
+	}
+
+	return cfg, nil
+}
+
+// parseCommands reads the comma-separated list of the -commands flag.
+func parseCommands(list string) ([]string, error) {
+	var commands []string
+	for name := range strings.SplitSeq(list, ",") {
+		name = strings.TrimSpace(name)
+		if !slices.Contains(profiledCommands, name) {
+			return nil, fmt.Errorf("cannot profile command %q, only %s",
+				name, strings.Join(profiledCommands, ", "))
+		}
+		if !slices.Contains(commands, name) {
+			commands = append(commands, name)
+		}
+	}
+	return commands, nil
+}
+
+// profileRun is one profiled run of a command.
+type profileRun struct {
+	cmd  string
+	name string
+	args []string
+}
+
+// selectRuns returns the runs of the given commands, in their order.
+func selectRuns(runs []profileRun, commands []string) []profileRun {
+	var selected []profileRun
+	for _, run := range runs {
+		if slices.Contains(commands, run.cmd) {
+			selected = append(selected, run)
+		}
+	}
+	return selected
 }
 
 // The dmap queries on the generated CSV files. The columns of a CSV file are
@@ -86,6 +135,21 @@ const (
 	fullCSVQuery  = `select count($line),count(user),count(action) group by user,action ` +
 		`where status eq "success" logformat csv`
 )
+
+// quickRuns are the runs of the quick mode.
+func quickRuns(cfg *Config, logFile, csvFile string) []profileRun {
+	return []profileRun{
+		{"dcat", "quick", profileArgs(cfg, logFile)},
+		{"dgrep", "quick", profileArgs(cfg, "-regex", "user[0-9]+", logFile)},
+		{"dmap", "quick", profileArgs(cfg, "-query", quickCSVQuery, "-files", csvFile)},
+	}
+}
+
+// profileArgs returns the arguments of a profiled run: the flags every run
+// has, followed by args.
+func profileArgs(cfg *Config, args ...string) []string {
+	return append([]string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none"}, args...)
+}
 
 func runQuickProfile(cfg *Config) error {
 	common.PrintSection("DTail Quick Profiling")
@@ -106,38 +170,41 @@ func runQuickProfile(cfg *Config) error {
 
 	// Build commands
 	common.PrintInfo("Building commands...\n")
-	if err := common.BuildCommands("dcat", "dgrep", "dmap"); err != nil {
+	if err := common.BuildCommands(cfg.Commands...); err != nil {
 		return err
 	}
 
 	// Profile each command
 	common.PrintSection("Running quick profiles...")
 
-	// Profile dcat
-	if err := profileCommand("dcat", "dcat",
-		[]string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none", logFile},
-		cfg.Timeout); err != nil {
-		return err
-	}
-
-	// Profile dgrep
-	if err := profileCommand("dgrep", "dgrep",
-		[]string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-regex", "user[0-9]+", logFile},
-		cfg.Timeout); err != nil {
-		return err
-	}
-
-	// Profile dmap
-	if err := profileCommand("dmap", "dmap",
-		[]string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", quickCSVQuery, "-files", csvFile},
-		cfg.Timeout); err != nil {
-		return err
+	for _, run := range selectRuns(quickRuns(cfg, logFile, csvFile), cfg.Commands) {
+		if err := profileCommand(run.cmd, run.cmd, run.args, cfg.Timeout); err != nil {
+			return err
+		}
 	}
 
 	// Analyze results
 	return analyzeLatestProfiles(cfg)
+}
+
+// fullRuns are the runs of the full mode.
+func fullRuns(cfg *Config) []profileRun {
+	return []profileRun{
+		// dcat profiles
+		{"dcat", "small_file", profileArgs(cfg, filepath.Join(cfg.TestDataDir, "small.log"))},
+		{"dcat", "medium_file", profileArgs(cfg, filepath.Join(cfg.TestDataDir, "medium.log"))},
+
+		// dgrep profiles
+		{"dgrep", "simple_pattern", profileArgs(cfg, "-regex", "ERROR", filepath.Join(cfg.TestDataDir, "medium.log"))},
+		{"dgrep", "complex_pattern", profileArgs(cfg, "-regex", "(ERROR|WARN).*user[0-9]+", filepath.Join(cfg.TestDataDir, "medium.log"))},
+
+		// dmap profiles
+		{"dmap", "simple_count", profileArgs(cfg, "-query", "from STATS select count(*)", "-files", filepath.Join(cfg.TestDataDir, "dtail_format.log"))},
+		{"dmap", "aggregations", profileArgs(cfg, "-query", "from STATS select sum($goroutines),avg($cgocalls),max(lifetimeConnections)",
+			"-files", filepath.Join(cfg.TestDataDir, "dtail_format.log"))},
+		{"dmap", "csv_query", profileArgs(cfg, "-query", fullCSVQuery,
+			"-files", filepath.Join(cfg.TestDataDir, "test.csv"))},
+	}
 }
 
 func runFullProfile(cfg *Config) error {
@@ -175,43 +242,14 @@ func runFullProfile(cfg *Config) error {
 
 	// Build commands
 	common.PrintInfo("Building commands...\n")
-	if err := common.BuildCommands("dcat", "dgrep", "dmap"); err != nil {
+	if err := common.BuildCommands(cfg.Commands...); err != nil {
 		return err
 	}
 
 	// Run profiling
 	common.PrintSection("Running full profiling suite...")
 
-	// Profile configurations
-	profiles := []struct {
-		cmd  string
-		name string
-		args []string
-	}{
-		// dcat profiles
-		{"dcat", "small_file", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			filepath.Join(cfg.TestDataDir, "small.log")}},
-		{"dcat", "medium_file", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			filepath.Join(cfg.TestDataDir, "medium.log")}},
-
-		// dgrep profiles
-		{"dgrep", "simple_pattern", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-regex", "ERROR", filepath.Join(cfg.TestDataDir, "medium.log")}},
-		{"dgrep", "complex_pattern", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-regex", "(ERROR|WARN).*user[0-9]+", filepath.Join(cfg.TestDataDir, "medium.log")}},
-
-		// dmap profiles
-		{"dmap", "simple_count", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", "from STATS select count(*)", "-files", filepath.Join(cfg.TestDataDir, "dtail_format.log")}},
-		{"dmap", "aggregations", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", "from STATS select sum($goroutines),avg($cgocalls),max(lifetimeConnections)",
-			"-files", filepath.Join(cfg.TestDataDir, "dtail_format.log")}},
-		{"dmap", "csv_query", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", fullCSVQuery,
-			"-files", filepath.Join(cfg.TestDataDir, "test.csv")}},
-	}
-
-	for _, p := range profiles {
+	for _, p := range selectRuns(fullRuns(cfg), cfg.Commands) {
 		common.PrintInfo("\nProfiling %s - %s\n", p.cmd, p.name)
 		for i := 1; i <= cfg.Runs; i++ {
 			if cfg.Runs > 1 {
@@ -231,6 +269,7 @@ func runFullProfile(cfg *Config) error {
 
 func runDMapProfile(cfg *Config) error {
 	common.PrintSection("DTail dmap Profiling")
+	cfg.Commands = []string{"dmap"}
 
 	// Generate MapReduce test data
 	gen := common.NewDataGenerator()
@@ -268,8 +307,7 @@ func runDMapProfile(cfg *Config) error {
 
 	for _, q := range queries {
 		common.PrintInfo("\nQuery: %s\n", q.name)
-		args := []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", q.query, "-files", q.file}
+		args := profileArgs(cfg, "-query", q.query, "-files", q.file)
 		if err := profileCommand("dmap", "dmap", args, cfg.Timeout); err != nil {
 			return fmt.Errorf("failed to profile query %s: %w", q.name, err)
 		}

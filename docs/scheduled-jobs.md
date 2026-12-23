@@ -39,7 +39,7 @@ DTail Scheduled and Continuous Jobs
 | `Enable` | both | `true` to run the job (default `false`). |
 | `Files` | both | Comma-separated files or globs to read. Date placeholders allowed. |
 | `Query` | both | A MapReduce [query](./querylanguage.md) without an `outfile` clause; the job adds `outfile <Outfile>`. |
-| `Outfile` | both | The result file (CSV). Date placeholders allowed. The path may hold blanks and commas. |
+| `Outfile` | both | The result file (CSV). Date placeholders allowed. The path may hold blanks and commas. As in a query, `append PATH` appends to the file. |
 | `Servers` | both | The servers to query. Empty means this `dserver`. |
 | `Discovery` | both | Optional: how `Servers` is read, `COMMA` or `FILE`. |
 | `AllowFrom` | both | The addresses the job's connections are accepted from. Required in practice. |

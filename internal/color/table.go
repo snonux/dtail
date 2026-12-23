@@ -2,7 +2,6 @@ package color
 
 import (
 	"fmt"
-	"os"
 )
 
 const sampleParagraph string = "Mimecast is Making Email Safer for Business. " +
@@ -16,12 +15,6 @@ const sampleParagraph string = "Mimecast is Making Email Safer for Business. " +
 	"and ensure email keeps flowing in the event of an outage. Mimecast will " +
 	"remain committed to protecting your IT assets through constant innovation " +
 	"and focus on your success."
-
-// TablePrintAndExit prints the color table and then exits the process.
-func TablePrintAndExit(displaySampleParagraph bool) {
-	PrintTable(displaySampleParagraph)
-	os.Exit(0)
-}
 
 // PrintTable prints the color table.
 func PrintTable(displaySampleParagraph bool) {

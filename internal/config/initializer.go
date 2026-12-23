@@ -81,10 +81,21 @@ func (in *initializer) parseSpecificConfig(configFile string) error {
 		return fmt.Errorf("unable to read config file %s: %w", configFile, err)
 	}
 
+	defaults := *in
 	color.TakeConfigWarnings() // Drop anything left over from an earlier decode.
 	if err := json.Unmarshal([]byte(cfgBytes), in); err != nil {
 		color.TakeConfigWarnings()
 		return fmt.Errorf("unable to parse config file %s: %w", configFile, err)
+	}
+	// A section set to null means its defaults, not a missing section.
+	if in.Common == nil {
+		in.Common = defaults.Common
+	}
+	if in.Server == nil {
+		in.Server = defaults.Server
+	}
+	if in.Client == nil {
+		in.Client = defaults.Client
 	}
 	// An unrecognised colour value falls back to its default instead of failing,
 	// so an old config file keeps loading (dserver included). The logger is not
@@ -320,10 +331,7 @@ func setupPlainMode(in *initializer, args *Args) {
 	args.Quiet = true
 	args.NoColor = true
 	in.Client.TermColorsEnable = false
-	if args.LogLevel == "" {
-		args.LogLevel = "ERROR"
-		in.Common.LogLevel = "ERROR"
-	}
+	in.Client.PlainOutput = true
 }
 
 func takesPositionalQuery(mode omode.Mode) bool {

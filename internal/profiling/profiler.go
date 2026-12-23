@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/pprof"
+	"strings"
 	"time"
 )
 
@@ -60,17 +61,23 @@ func NewProfiler(cfg Config) *Profiler {
 
 	// Set memory profile path if enabled
 	if cfg.MemProfile {
-		timestamp := time.Now().Format("20060102_150405")
-		p.memProfile = filepath.Join(p.profileDir, fmt.Sprintf("%s_mem_%s.prof", p.commandName, timestamp))
+		p.memProfile = p.profilePath("mem")
 	}
 
 	return p
 }
 
+// profilePath names a profile of the given kind. The time goes down to the
+// nanosecond, so that the profiles of runs within one second do not overwrite
+// each other.
+func (p *Profiler) profilePath(kind string) string {
+	timestamp := strings.Replace(time.Now().Format("20060102_150405.000000000"), ".", "_", 1)
+	return filepath.Join(p.profileDir, fmt.Sprintf("%s_%s_%s.prof", p.commandName, kind, timestamp))
+}
+
 // startCPUProfile starts CPU profiling
 func (p *Profiler) startCPUProfile() {
-	timestamp := time.Now().Format("20060102_150405")
-	cpuProfilePath := filepath.Join(p.profileDir, fmt.Sprintf("%s_cpu_%s.prof", p.commandName, timestamp))
+	cpuProfilePath := p.profilePath("cpu")
 
 	f, err := os.Create(cpuProfilePath)
 	if err != nil {
@@ -141,17 +148,13 @@ func (p *Profiler) writeMemProfile() {
 	log.Printf("Wrote memory profile: %s", p.memProfile)
 
 	// Also write allocation profile for detailed allocation tracking
-	allocProfilePath := filepath.Join(p.profileDir,
-		fmt.Sprintf("%s_alloc_%s.prof", p.commandName, time.Now().Format("20060102_150405")))
+	allocProfilePath := p.profilePath("alloc")
 
 	allocFile, err := os.Create(allocProfilePath)
 	if err != nil {
 		log.Printf("Failed to create allocation profile file: %v", err)
 		return
 	}
-
-	// Set allocation profiling rate to capture more samples
-	runtime.MemProfileRate = 1
 
 	writeErr = pprof.Lookup("allocs").WriteTo(allocFile, 0)
 	closeErr = allocFile.Close()
@@ -176,9 +179,7 @@ func (p *Profiler) Snapshot(label string) {
 		return
 	}
 
-	timestamp := time.Now().Format("20060102_150405")
-	snapshotPath := filepath.Join(p.profileDir,
-		fmt.Sprintf("%s_snapshot_%s_%s.prof", p.commandName, label, timestamp))
+	snapshotPath := p.profilePath("snapshot_" + label)
 
 	f, err := os.Create(snapshotPath)
 	if err != nil {

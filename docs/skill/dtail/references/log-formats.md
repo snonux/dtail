@@ -9,7 +9,7 @@ A log format is the parser that turns a line into query fields. Select it with t
 | `default` | DTail's own structured lines (below) | barewords from `key=value` fields + all `$variables` |
 | `generic` | any line | common `$variables` only |
 | `generickv` | `key1=value1\|key2=value2\|...` | barewords + common `$variables`; malformed fields skipped |
-| `csv` | header line per file, then rows (may be shorter than the header, not longer) | one bareword per column |
+| `csv` | header line per file, then rows (may be shorter than the header, not longer; blank lines are skipped) | one bareword per column |
 | `mimecast`, `mimecastgeneric` | proprietary builds only (`DTAIL_USE_PROPRIETARY=yes` with the non-public `*_proprietary.go` files) | stubs error out otherwise |
 | `custom1`, `custom2` | templates for your own parser | "not implemented" until registered |
 

@@ -211,23 +211,6 @@ func removeBenchmarkFile(tb testing.TB, filename string) {
 	}
 }
 
-// ReportBenchmarkMetrics adds custom metrics to benchmark results
-func ReportBenchmarkMetrics(b *testing.B, result *BenchmarkResult) {
-	b.Helper()
-
-	if result.Throughput > 0 {
-		b.ReportMetric(result.Throughput, "MB/sec")
-	}
-
-	if result.LinesPerSec > 0 {
-		b.ReportMetric(result.LinesPerSec, "lines/sec")
-	}
-
-	if result.MemoryUsage > 0 {
-		b.ReportMetric(float64(result.MemoryUsage)/(1024*1024), "MB_memory")
-	}
-}
-
 // GetBenchmarkSizes returns the file sizes to test based on environment
 func GetBenchmarkSizes() []FileSize {
 	sizesEnv := os.Getenv("DTAIL_BENCH_SIZES")
@@ -259,21 +242,6 @@ func GetBenchmarkSizes() []FileSize {
 // IsQuickMode checks if we should run quick benchmarks only
 func IsQuickMode() bool {
 	return os.Getenv("DTAIL_BENCH_QUICK") == "true"
-}
-
-// GetBenchmarkTimeout returns the timeout for benchmark operations
-func GetBenchmarkTimeout() time.Duration {
-	timeoutStr := os.Getenv("DTAIL_BENCH_TIMEOUT")
-	if timeoutStr == "" {
-		return 30 * time.Minute
-	}
-
-	timeout, err := time.ParseDuration(timeoutStr)
-	if err != nil {
-		return 30 * time.Minute
-	}
-
-	return timeout
 }
 
 // GetGitCommit returns the current git commit hash
