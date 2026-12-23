@@ -6,7 +6,7 @@ How to build DTail binaries with Go's profile-guided optimization. To profile `d
 make pgo-commands COMMANDS='dcat dgrep dmap'
 ```
 
-`make pgo` does the same for all five commands, but its last step fails for `dtail` and `dserver` (see [Known limits](#known-limits)). The exact commands each step runs are in [pgo_commands_detail.md](pgo_commands_detail.md).
+`make pgo` does the same for all five commands, but its last step, the timing comparison, leaves out `dtail` and `dserver` (see [Known limits](#known-limits)). The exact commands each step runs are in [pgo_commands_detail.md](pgo_commands_detail.md).
 
 Normal builds (`make build`) do not use PGO: there is no `default.pgo` in `cmd/*`.
 
@@ -63,8 +63,8 @@ Without command arguments it runs `dcat dgrep dmap dtail dserver`, in that order
 
 ## Known limits
 
-- The timing step knows only `dcat`, `dgrep` and `dmap`. For `dtail` and `dserver` it fails with `unknown benchmark command`, so `make pgo`, `make pgo-quick` and a plain `dtail-tools pgo` end with an error. The profiles and PGO binaries are written before that.
-- Baselines are built only for the commands named. The `dserver` workload runs `dcat-baseline`, `dgrep-baseline` and `dmap-baseline` as load clients, and the `dtail` workload starts `dserver-baseline`. Running `dtail-tools pgo dserver` or `dtail-tools pgo dtail` alone works only if those binaries are already in `pgo-build/` from an earlier run.
+- The timing step compares only `dcat`, `dgrep` and `dmap`. For `dtail` and `dserver` it prints that they are not compared, as they need a client and a server.
+- The `dserver` workload runs `dcat-baseline`, `dgrep-baseline` and `dmap-baseline` as load clients, and the `dtail` workload starts `dserver-baseline`. These baselines are built as well when only `dserver` or `dtail` is named; no profile is taken of them then.
 - The SSH workloads use fixed ports: 12222 and `localhost:16060` (pprof) for `dserver`, 12223 for `dtail`.
 
 ## Results

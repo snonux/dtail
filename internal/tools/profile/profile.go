@@ -79,6 +79,14 @@ func parseFlags() *Config {
 	return cfg
 }
 
+// The dmap queries on the generated CSV files. The columns of a CSV file are
+// barewords (user), not $variables.
+const (
+	quickCSVQuery = `select count($line),avg(duration) group by user logformat csv`
+	fullCSVQuery  = `select count($line),count(user),count(action) group by user,action ` +
+		`where status eq "success" logformat csv`
+)
+
 func runQuickProfile(cfg *Config) error {
 	common.PrintSection("DTail Quick Profiling")
 
@@ -121,10 +129,9 @@ func runQuickProfile(cfg *Config) error {
 	}
 
 	// Profile dmap
-	query := `select count($line),avg($duration) group by $user logformat csv`
 	if err := profileCommand("dmap", "dmap",
 		[]string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", query, "-files", csvFile},
+			"-query", quickCSVQuery, "-files", csvFile},
 		cfg.Timeout); err != nil {
 		return err
 	}
@@ -200,7 +207,7 @@ func runFullProfile(cfg *Config) error {
 			"-query", "from STATS select sum($goroutines),avg($cgocalls),max(lifetimeConnections)",
 			"-files", filepath.Join(cfg.TestDataDir, "dtail_format.log")}},
 		{"dmap", "csv_query", []string{"-profile", "-profiledir", cfg.ProfileDir, "-plain", "-cfg", "none",
-			"-query", `select count($line),count($user),count($action) group by $user,$action where $status eq "success" logformat csv`,
+			"-query", fullCSVQuery,
 			"-files", filepath.Join(cfg.TestDataDir, "test.csv")}},
 	}
 

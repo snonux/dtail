@@ -6,7 +6,7 @@ Paths below use the defaults `-profiledir pgo-profiles` and `-outdir pgo-build`.
 
 ## 1. Baseline builds
 
-One per command, in command-list order (default `dcat dgrep dmap dtail dserver`), without build tags:
+One per command, in command-list order (default `dcat dgrep dmap dtail dserver`), without build tags. A run for `dtail` also builds the baseline of `dserver`, and one for `dserver` those of `dcat`, `dgrep` and `dmap`, which their workloads run:
 
 ```bash
 go build -o pgo-build/dcat-baseline ./cmd/dcat
@@ -41,7 +41,7 @@ pgo-build/dgrep-baseline -cfg none -plain -profile -profiledir <iterdir> \
   -regex "ERROR|WARN" pgo-profiles/test.log
 
 pgo-build/dmap-baseline -cfg none -plain -profile -profiledir <iterdir> \
-  -files pgo-profiles/test.csv -query "select status, count(*) group by status"
+  -files pgo-profiles/test.csv -query "select status, count(*) group by status logformat csv"
 ```
 
 ### dtail (`runDtailWorkload`)
@@ -91,7 +91,7 @@ pgo-build/dmap-baseline -cfg none -plain -profile -profiledir <iterdir> \
    pgo-build/dmap-baseline -cfg none -plain -trustAllHosts \
      -user pgoprofile -auth-key-path <workdir>/id_rsa \
      -servers localhost:12222 -files <abs>/test.csv \
-     -query "select status, count(*) group by status"
+     -query "select status, count(*) group by status logformat csv"
    ```
 
 4. The `dcat` client runs once first as an auth probe. If it fails or shows one of the handshake errors listed above, the run stops before the capture.
@@ -137,4 +137,4 @@ pgo-build/dgrep-baseline -cfg none -plain -regex ERROR /tmp/pgo_bench.log
 pgo-build/dmap-baseline -cfg none -plain -files /tmp/pgo_bench.csv -query "select count(*)"
 ```
 
-and the same with `pgo-build/dcat`, `pgo-build/dgrep` and `pgo-build/dmap`. `benchmarkCommand` has no case for `dtail` and `dserver` and returns `unknown benchmark command`, so a run that includes them ends with an error here, after everything else is written.
+and the same with `pgo-build/dcat`, `pgo-build/dgrep` and `pgo-build/dmap`. `dtail` and `dserver` are not timed, as they need a client and a server; the step says so and goes on.
