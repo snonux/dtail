@@ -79,9 +79,12 @@ type commandDispatcher struct {
 	stopping       bool
 	aborting       bool
 
-	// optionsOnce applies the quiet/plain options of the session's first
-	// command carrying options (handleOptions); later ones change nothing.
-	optionsOnce sync.Once
+	// optionsMu guards optionsSet, which is set once the quiet/plain options
+	// of the session's first command carrying options were applied
+	// (handleOptions); those of later commands change nothing, until a
+	// SESSION UPDATE replaces the workload (replaceOptions).
+	optionsMu  sync.Mutex
+	optionsSet bool
 	// quiet and plain are set by handleOptions on the command input
 	// goroutine, and read concurrently by the output goroutine
 	// (sessionFramer.readServerMessage frames the server messages queued
@@ -348,29 +351,46 @@ func (d *commandDispatcher) plainMode() bool {
 }
 
 // handleOptions applies the session options of the first command carrying
-// options. sync.Once serializes concurrent callers, and the atomics publish
+// options. The mutex serializes concurrent callers, and the atomics publish
 // the modes to the goroutines reading them (see the quiet and plain fields).
 func (d *commandDispatcher) handleOptions(options map[string]string) {
 	h := d.handler
-	d.optionsOnce.Do(func() {
-		if quiet := options["quiet"]; quiet == "true" {
-			h.Logger().Debug(h.user, "Enabling quiet mode")
-			d.quiet.Store(true)
-		}
-		if plain := options["plain"]; plain == "true" {
-			h.Logger().Debug(h.user, "Enabling plain mode")
-			d.plain.Store(true)
-		}
-		// The "serverless" option is deliberately not honoured here. It
-		// decides whether the session payload is written to this process'
-		// own stdout instead of the session transport, which only the
-		// in-process serverless runtime may do. It is derived once from the
-		// runtime (Dependencies.ServerlessOutput) when the handler is built,
-		// so a remote client cannot divert its payload into the dserver log.
-		if options["serverless"] == "true" && !d.serverless {
-			h.Logger().Debug(h.user, "Ignoring serverless option of a non-serverless session")
-		}
-	})
+	d.optionsMu.Lock()
+	defer d.optionsMu.Unlock()
+	if d.optionsSet {
+		return
+	}
+	d.optionsSet = true
+	if quiet := options["quiet"]; quiet == "true" {
+		h.Logger().Debug(h.user, "Enabling quiet mode")
+		d.quiet.Store(true)
+	}
+	if plain := options["plain"]; plain == "true" {
+		h.Logger().Debug(h.user, "Enabling plain mode")
+		d.plain.Store(true)
+	}
+	// The "serverless" option is deliberately not honoured here. It
+	// decides whether the session payload is written to this process'
+	// own stdout instead of the session transport, which only the
+	// in-process serverless runtime may do. It is derived once from the
+	// runtime (Dependencies.ServerlessOutput) when the handler is built,
+	// so a remote client cannot divert its payload into the dserver log.
+	if options["serverless"] == "true" && !d.serverless {
+		h.Logger().Debug(h.user, "Ignoring serverless option of a non-serverless session")
+	}
+}
+
+// replaceOptions sets the quiet and plain modes to those of the workload a
+// SESSION UPDATE starts, whose spec holds options. Its commands alone could
+// only switch a mode on: an option that is off is not in them, and only the
+// first options of a session counted, so ":reload --plain=false" was
+// acknowledged and the output stayed plain.
+func (d *commandDispatcher) replaceOptions(options map[string]string) {
+	d.optionsMu.Lock()
+	defer d.optionsMu.Unlock()
+	d.optionsSet = true
+	d.quiet.Store(options["quiet"] == "true")
+	d.plain.Store(options["plain"] == "true")
 }
 
 func (d *commandDispatcher) beginCommand(admittedSessionWork bool) bool {

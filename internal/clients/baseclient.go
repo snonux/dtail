@@ -317,11 +317,12 @@ func (c *baseClient) runConnections(ctx context.Context, statsCh <-chan string) 
 	}
 
 	connections := c.snapshotConnections()
-	if c.profile.retry || c.InteractiveQuery {
+	if c.profile.retry || c.profile.dialOnce || c.InteractiveQuery {
 		// Follow mode keeps one dedicated reconnect loop per remote.
 		// Interactive query dials each remote once and reports failures at
 		// once (no backlog re-queue): :probe and exit status must see a
-		// refused host as done, not still waiting on deferred retries.
+		// refused host as done, not still waiting on deferred retries. So
+		// must dtailhealth, whose caller (a monitoring check) times out.
 		return c.runConnectionsDedicated(ctx, connections)
 	}
 	return c.runConnectionsBacklog(ctx, connections)
@@ -371,19 +372,21 @@ func (c *baseClient) runConnectionsBacklog(ctx context.Context, connections []co
 	return runConnectPool(ctx, backlog, c.now, cap(c.throttleCh),
 		func(job connectJob, sessionUp func()) (int, *connectJob) {
 			c.prepareConnectAttempt(job, sessionUp)
-			connStatus := c.runSession(ctx, job.index, job.conn)
+			endedByClient := c.runConnection(ctx, job.index, job.conn)
 
 			if ctx.Err() != nil || job.attempt >= maxConnectAttempts || !transientDialFailure(job.conn) {
-				return connStatus, nil
+				return c.sessionStatus(endedByClient, job.conn.Handler()), nil
 			}
+			// No session came up, so none was cut short: the exit status is
+			// the one of the attempt that follows.
+			const connStatus = 1
 			server := job.conn.Server()
+			c.reportConnectRetry(job)
 			next, err := c.recreateConnection(job.index, server)
 			if err != nil {
 				c.clientLogger().Error(server, "Unable to recreate connection for retry", err)
 				return connStatus, nil
 			}
-			c.clientLogger().Debug(server, "Re-queueing after transient connect failure",
-				"attempt", job.attempt, "backoff", connectRetryBackoff(job.attempt))
 			return connStatus, &connectJob{
 				index:   job.index,
 				attempt: job.attempt + 1,
@@ -391,6 +394,19 @@ func (c *baseClient) runConnectionsBacklog(ctx context.Context, connections []co
 				conn:    next,
 			}
 		})
+}
+
+// reportConnectRetry logs why job's connect attempt failed and when the next
+// one follows. The connector reports the error of the last attempt only
+// (ServerConnection.runConnectAttempts), which left the seconds until then
+// unexplained.
+func (c *baseClient) reportConnectRetry(job connectJob) {
+	var reason error
+	if conn, ok := job.conn.(lastDialErrorer); ok {
+		reason = conn.LastDialError()
+	}
+	c.clientLogger().Warn(job.conn.Server(), fmt.Sprintf("Unable to connect, trying again in %s (attempt %d of %d)",
+		connectRetryBackoff(job.attempt), job.attempt, maxConnectAttempts), reason)
 }
 
 // prepareConnectAttempt sets the adaptive dial gate and the retry policy of
@@ -510,12 +526,18 @@ func (c *baseClient) reloadLock() *sync.Mutex {
 // MaprClient.incompleteResultReasons reads it through snapshotSessions
 // after all connections ended.
 func (c *baseClient) runSession(ctx context.Context, i int, conn connectors.Connector) int {
+	return c.sessionStatus(c.runConnection(ctx, i, conn), conn.Handler())
+}
+
+// runConnection is runSession without the exit status: it reports whether
+// the client ended the session itself.
+func (c *baseClient) runConnection(ctx context.Context, i int, conn connectors.Connector) (endedByClient bool) {
 	connCtx, cancel := context.WithCancel(ctx)
 	conn.Start(connCtx, cancel, c.throttleCh, c.stats.connectionsEstCh)
 	cancel()
-	endedByClient := ctx.Err() != nil
+	endedByClient = ctx.Err() != nil
 	c.recordSessionEnd(i, endedByClient)
-	return c.sessionStatus(endedByClient, conn.Handler())
+	return endedByClient
 }
 
 // recordSessionEnd records whether the client ended the last session of

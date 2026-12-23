@@ -417,7 +417,7 @@ func (c *KnownHostsCallback) askAddHosts(hosts []unknownHost, servers []string) 
 	question := fmt.Sprintf("Encountered %d unknown hosts: '%s'\n%s",
 		len(servers),
 		strings.Join(servers, ","),
-		"Do you want to trust these hosts?",
+		"Do you want to trust these hosts",
 	)
 	// Do not present a host whose key changed as merely unknown.
 	if changed := changedServers(hosts); len(changed) > 0 {

@@ -53,6 +53,10 @@ type stats struct {
 	// statsProgress is the progress the last STATS line showed, so that a
 	// STATS line is logged when it changed; used by Start's goroutine only.
 	statsProgress progressTotals
+	// ended is closed when the client ends (the context of Start), so that
+	// the pause of the interrupt statistics ends then too; nil (never) before
+	// Start. Used by Start's goroutine only.
+	ended <-chan struct{}
 }
 
 const (
@@ -108,6 +112,7 @@ func (s *stats) Start(ctx context.Context, throttleCh <-chan struct{},
 
 	ticker := time.NewTicker(progressTick)
 	defer ticker.Stop()
+	s.ended = ctx.Done()
 
 	// The periodic stats are logged by a goroutine of their own, so that this
 	// loop never blocks on a paused client logger (an interactive session
@@ -261,7 +266,9 @@ func queueLatestStats(logCh chan map[string]any, data map[string]any) {
 
 // printStatsDueInterrupt prints the statistics asked for with Ctrl-C to
 // stdout, or to the interactive line editor (setInterruptOutput), and keeps
-// the client logger paused for interruptPause so that they stay visible.
+// the client logger paused for interruptPause so that they stay visible, or
+// until the client ends: the second Ctrl-C ends it, and handlers with output
+// left to write would otherwise keep it waiting for the rest of the pause.
 func (s *stats) printStatsDueInterrupt(messages []string) {
 	var out io.Writer = os.Stdout
 	if w := s.interruptOut.Load(); w != nil {
@@ -275,7 +282,12 @@ func (s *stats) printStatsDueInterrupt(messages []string) {
 		}
 		_, _ = fmt.Fprintf(out, " %s\n", message)
 	}
-	time.Sleep(s.interruptPause)
+	pause := time.NewTimer(s.interruptPause)
+	defer pause.Stop()
+	select {
+	case <-pause.C:
+	case <-s.ended:
+	}
 	clientlog.Resume(s.logger)
 }
 

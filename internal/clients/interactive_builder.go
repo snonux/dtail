@@ -92,7 +92,22 @@ func startSessionSpec(args config.Args) SessionSpec {
 	if isQueryBuilder(args) {
 		return builderHoldSpec(args)
 	}
-	return NewSessionSpec(args)
+	return interactiveSessionSpec(args, stdinIsPipe)
+}
+
+// interactiveSessionSpec is NewSessionSpec for args, except that the
+// session of an interactive serverless dtail without files on a terminal
+// names no file instead of "-": stdin is not read there (see readsNoFiles),
+// and the read of "-" failed with "No such file(s) to read|-" right below
+// the hint that the session reads no files. Without files the session
+// yields no command and is held until files are named.
+func interactiveSessionSpec(args config.Args, stdinPiped func() bool) SessionSpec {
+	spec := NewSessionSpec(args)
+	if args.InteractiveQuery && args.Serverless && args.Mode == omode.TailClient && spec.Query == "" &&
+		slices.Equal(spec.Files, []string{probeStdin}) && !stdinPiped() {
+		spec.Files = nil
+	}
+	return spec
 }
 
 // builderHoldSpec is the session spec of the query builder's connections:
