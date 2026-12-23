@@ -123,7 +123,15 @@ func (s *serializer) loop(ctx context.Context, done <-chan struct{}, tick func()
 // before it got the permit or in the middle of the sends, and when no output
 // is bound. The groups a periodic serialization could not send are re-merged
 // (see mergeRemaining) and go out with the next one.
+//
+// The permit is held until the re-merge is done, so that a final
+// serialization waiting for it finds the unsent groups.
 func (s *serializer) serialize(ctx context.Context) bool {
+	if !s.acquire(ctx) {
+		return false
+	}
+	defer s.release()
+
 	remaining, ok := s.send(ctx)
 	if len(remaining) > 0 {
 		s.mergeRemaining(remaining)
@@ -135,11 +143,16 @@ func (s *serializer) serialize(ctx context.Context) bool {
 // one: the groups it could not send are dropped instead of re-merged, and
 // their number is returned with whether every group was handed over (see
 // Aggregate.FinalResultInterrupted). Groups still held because ctx ended
-// before the permit was acquired are counted too. The count excludes the
-// groups of a periodic serialization still in flight (it holds the permit and
-// its own snapshot of them): such a pass sends them, or re-merges the ones it
-// could not send, which this count then includes once the merge happened.
+// before the permit was acquired are counted too. That count excludes the
+// groups of a periodic serialization still in flight, which holds the permit
+// and its own snapshot of them. Once the permit is acquired, no such pass is
+// left: the groups it could not send are back in the live sets.
 func (s *serializer) serializeFinal(ctx context.Context) (unsent int, ok bool) {
+	if !s.acquire(ctx) {
+		return s.countGroups(), false
+	}
+	defer s.release()
+
 	remaining, ok := s.send(ctx)
 	if ok {
 		return 0, true
@@ -150,13 +163,8 @@ func (s *serializer) serializeFinal(ctx context.Context) (unsent int, ok bool) {
 // send hands a snapshot of every group aggregated so far to the output. It
 // returns the groups it could not send once ctx ended part way through, and
 // whether every group was handed over; the caller decides what becomes of
-// the unsent groups.
+// the unsent groups, and holds the permit until that is done.
 func (s *serializer) send(ctx context.Context) (map[string]*mapr.AggregateSet, bool) {
-	if !s.acquire(ctx) {
-		return nil, false
-	}
-	defer s.release()
-
 	output := s.output.Load()
 	if output == nil {
 		s.logger.Error("Aggregate maprMessages channel is nil")
