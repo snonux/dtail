@@ -62,7 +62,7 @@ func newTimeSearch(file io.ReaderAt, size int64, detector *logtime.Detector, win
 // and correspondingly for the end. The part found so has lines that are not in
 // the window, which the caller has to leave out.
 func (s *timeSearch) find(ctx context.Context, base int64) (start, end int64, err error) {
-	if err := s.checkOrder(ctx, base); err != nil {
+	if err = s.checkOrder(ctx, base); err != nil {
 		return 0, 0, err
 	}
 	start, end = base, s.size
@@ -158,9 +158,9 @@ func (s *timeSearch) next(ctx context.Context, base, offset, limit int64) (start
 		position += int64(len(line))
 		switch {
 		case errors.Is(err, bufio.ErrBufferFull):
-			length, err := s.skipLine()
-			if err != nil {
-				return 0, 0, false, err
+			length, skipErr := s.skipLine()
+			if skipErr != nil {
+				return 0, 0, false, skipErr
 			}
 			position += length
 		case errors.Is(err, io.EOF):
