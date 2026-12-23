@@ -64,6 +64,28 @@ type unknownHost struct {
 	changed bool
 }
 
+// fingerprint names the host's key the way ssh does, for comparing it with
+// that of ssh-keygen -lf on the server.
+func (h unknownHost) fingerprint() string {
+	return fmt.Sprintf("%s %s %s", h.server, h.key.Type(), ssh.FingerprintSHA256(h.key))
+}
+
+// fingerprintLines returns the fingerprints shown with the question about
+// hosts, a line each: those of the first questionFingerprints hosts, as the
+// question must stay in sight.
+func fingerprintLines(hosts []unknownHost) string {
+	const questionFingerprints = 5
+	var sb strings.Builder
+	for i, host := range hosts {
+		if i == questionFingerprints {
+			fmt.Fprintf(&sb, "  and %d more, the answer d shows them all\n", len(hosts)-i)
+			break
+		}
+		fmt.Fprintf(&sb, "  %s\n", host.fingerprint())
+	}
+	return sb.String()
+}
+
 // changedServers returns the servers among hosts whose key differs from the
 // one in known_hosts.
 func changedServers(hosts []unknownHost) []string {
@@ -430,9 +452,10 @@ func (c *KnownHostsCallback) promptAddHosts(hosts []unknownHost) {
 // askAddHosts asks on stdin whether to trust hosts and answers their
 // handshakes accordingly.
 func (c *KnownHostsCallback) askAddHosts(hosts []unknownHost, servers []string) {
-	question := fmt.Sprintf("Encountered %d unknown hosts: '%s'\n%s",
+	question := fmt.Sprintf("Encountered %d unknown hosts: '%s'\n%s%s",
 		len(servers),
 		strings.Join(servers, ","),
+		fingerprintLines(hosts),
 		"Do you want to trust these hosts",
 	)
 	// Do not present a host whose key changed as merely unknown.
@@ -529,6 +552,7 @@ func detailsAnswer(hosts []unknownHost, output io.Writer) prompt.Answer {
 		AskAgain: true,
 		Callback: func() {
 			for _, unknown := range hosts {
+				_, _ = fmt.Fprintln(output, unknown.fingerprint())
 				_, _ = fmt.Fprintln(output, unknown.hostLine)
 				_, _ = fmt.Fprintln(output, unknown.ipLine)
 			}

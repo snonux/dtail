@@ -95,6 +95,7 @@ func run() int {
 	}
 
 	flags := bindDServerFlags(flag.CommandLine)
+	cli.BindFlagNames(flag.CommandLine)
 	flag.Parse()
 	args := &flags.args
 	args.NoColor = !flags.color

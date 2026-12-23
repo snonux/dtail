@@ -45,6 +45,9 @@ type clientProfile struct {
 	// and whose interactive mode only warns, see MaprClient.finish) and
 	// dtailhealth keep their exit statuses.
 	cutShortStatus int
+	// liveProgress is set for the one-shot clients dcat, dgrep and dmap,
+	// which show how far the read is in a line on the terminal (liveLine).
+	liveProgress bool
 	// queryBuilt is set for the query builder of dmap (see
 	// NewQueryBuilderClient): the control loop hands it the files and the
 	// query the user entered, right before it ends the builder's sessions.
@@ -74,6 +77,7 @@ func clientHandlerProfile(logger clientlog.Logger, retry bool) clientProfile {
 func readClientProfile(logger clientlog.Logger) clientProfile {
 	profile := clientHandlerProfile(logger, false)
 	profile.failedCommandStatus = ExitStatusFailedCommand
+	profile.liveProgress = true
 	profile.cutShortStatus = exitStatusCutShort
 	return profile
 }

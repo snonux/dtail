@@ -45,8 +45,12 @@ type stats struct {
 	// progressSink, if set, gets every changed progress a server reported,
 	// measured every progressTick (the progress events of the JSON control
 	// channel's query runs); set before Start.
-	progressSink    func(progressReport)
-	progressOut     io.Writer
+	progressSink func(progressReport)
+	progressOut  io.Writer
+	// live, if set, gets the progress every progressTick, changed or not:
+	// it draws the line that output took off the screen again
+	// (startLiveProgress). Set before Start.
+	live            func(progressReport)
 	progressMu      sync.Mutex
 	progressDone    bool
 	progressWritten *progressTotals
@@ -145,6 +149,9 @@ func (s *stats) Start(ctx context.Context, throttleCh <-chan struct{},
 func (s *stats) tickProgress() progressReport {
 	report, changed := s.measureProgress()
 	s.writeProgress(report, changed)
+	if s.live != nil {
+		s.live(report)
+	}
 	if s.progressSink != nil && changed && report.Reporting > 0 {
 		s.progressSink(report)
 	}

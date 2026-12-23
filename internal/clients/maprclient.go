@@ -171,6 +171,7 @@ func maprClientProfile(c *MaprClient, loggers LoggerDependencies, retry, switcha
 		switchWorkload: switchable,
 		expectQuery:    c.session.ExpectAggregates,
 		reloading:      c.session.Switching,
+		liveProgress:   c.mode == DefaultMode && !switchable,
 	}
 }
 
@@ -609,13 +610,13 @@ func (c *MaprClient) reportResultsTo(out clientlog.Logger, finalResult bool) err
 	if c.resultSink != nil {
 		return c.sinkResults(snapshot, finalResult)
 	}
-	return c.printResults(out, snapshot)
+	return c.printResults(out, snapshot, finalResult)
 }
 
 // printResults renders the result of snapshot and prints it to out, unless
 // it has no rows or did not change since the last print. The table is
 // rendered here in any case; only its output may be deferred (out).
-func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.SessionSnapshot) error {
+func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.SessionSnapshot, finalResult bool) error {
 	var result string
 	var err error
 	var numRows int
@@ -636,6 +637,10 @@ func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.Sess
 		return fmt.Errorf("unable to render mapreduce result: %w", err)
 	}
 
+	if finalResult && numRows == 0 {
+		c.explainEmptyResult(snapshot.Query)
+	}
+
 	changed, ok := c.session.CommitRenderedResult(snapshot.Generation, result)
 	if !ok {
 		out.Debug("Discarding stale mapreduce result", "generation", snapshot.Generation)
@@ -653,6 +658,9 @@ func (c *MaprClient) printResults(out clientlog.Logger, snapshot maprclient.Sess
 
 	rawQuery := c.runtime.output.PaintMaprRawQuery(snapshot.Query.RawQuery)
 	clientlog.Raw(out, fmt.Sprintf("%s\n", rawQuery))
+	if note := c.partialNote(finalResult); note != "" {
+		clientlog.Raw(out, note+"\n")
+	}
 
 	if rowsLimit > 0 && numRows > rowsLimit {
 		out.Warn(fmt.Sprintf("Got %d results but limited terminal output "+

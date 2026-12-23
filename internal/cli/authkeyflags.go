@@ -14,11 +14,12 @@ func BindAuthKeyFlags(fs *flag.FlagSet, legacyKey *string, args *config.Args) {
 	fs.StringVar(&args.SSHPrivateKeyFilePath, "auth-key-path", "", authKeyPathHelpText)
 }
 
-// FlagWasSet reports whether the named flag was explicitly set in fs.
+// FlagWasSet reports whether the named flag was explicitly set in fs,
+// under this or its other spelling (BindFlagNames).
 func FlagWasSet(fs *flag.FlagSet, name string) bool {
 	var wasSet bool
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
+		if dashedName(f.Name) == dashedName(name) {
 			wasSet = true
 		}
 	})

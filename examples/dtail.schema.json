@@ -425,6 +425,11 @@
           "type": "boolean",
           "description": "Do not draw the status bar and input row at the bottom of the terminal in interactive sessions and in the query builder of dmap.",
           "default": false
+        },
+        "HistoryDisable": {
+          "type": "boolean",
+          "description": "Do not remember the lines entered in interactive sessions in ~/.local/state/dtail/history (or $XDG_STATE_HOME/dtail/history), and do not read that file.",
+          "default": false
         }
       }
     },

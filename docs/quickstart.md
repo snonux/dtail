@@ -44,7 +44,7 @@ INFO|1125-181550|Starting scheduled job runner after 2s
 INFO|1125-181550|Starting continuous job runner after 2s
 ```
 
-`dserver` now listens on TCP port 2222 on all addresses; `--bindAddress` limits it to one. Without `--logger stdout` it logs to daily files in `./log`.
+`dserver` now listens on TCP port 2222 on all addresses; `--bind-address` limits it to one. Without `--logger stdout` it logs to daily files in `./log`.
 
 On the first start `dserver` generates its host key and stores it in `./cache/ssh_host_key`. Create the `cache` directory first: without it the key is not saved, and clients see a changed host key after every restart.
 
@@ -71,6 +71,8 @@ Other key files, `--user` and password-protected keys are covered in [Client Con
 ```console
 % dtail --servers serv-001.lan.example.org,serv-002.lan.example.org --files "/var/log/service/*.log"
 Encountered 2 unknown hosts: 'serv-001.lan.example.org:2222,serv-002.lan.example.org:2222'
+  serv-001.lan.example.org:2222 ssh-rsa SHA256:Zc0q6WpmQ1oPYxQmTn1mM5hYb3uVq0rR1o8sJd2XkLA
+  serv-002.lan.example.org:2222 ssh-rsa SHA256:pV8Yk3nTgW4eJ7uQbR2cLh6xD9sFzA1mKo5iNq0tUvE
 Do you want to trust these hosts? (y=yes,a=all,n=no,d=details): y
 CLIENT|workstation01|INFO|Added hosts to known hosts file|/home/user/.ssh/known_hosts
 REMOTE|serv-001|100|1|service.log|2025-09-23T22:25:01|INFO|Service started
@@ -78,7 +80,7 @@ REMOTE|serv-002|100|1|service.log|2025-09-23T22:25:01|INFO|Service started
 CLIENT|workstation01|INFO|STATS:STATS|cgocalls=7|connected=2|connected%=100|cpu=8|goroutines=37|new=2|servers=2|throttle=0
 ```
 
-The client asks once about each unknown host and stores the answer in `~/.ssh/known_hosts`; `--trustAllHosts` skips the question. A host whose key has changed is refused with `HOST KEY CHANGED`. The `STATS` lines show how many servers are connected.
+The client asks once about each unknown host and stores the answer in `~/.ssh/known_hosts`; `--trust-all-hosts` skips the question. A host whose key has changed is refused with `HOST KEY CHANGED`. The `STATS` lines show how many servers are connected.
 
 On a terminal `dtail` is interactive: type `:help` for the commands and `:quit` to leave. `--no-interactive` turns this off.
 

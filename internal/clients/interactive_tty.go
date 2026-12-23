@@ -353,8 +353,10 @@ func (e *interactiveEditor) bindKeys(c *baseClient, pause *interactivePause, vi 
 	// viUpKey, and editorKey leaves the pause to the history as well): the
 	// history reports the recall.
 	// The answer to the host key question is no control line to recall.
-	history := &controlHistory{entries: c.seedHistory(), onRecall: func() { e.startTyping(pause) },
-		skip: e.answering}
+	args, _ := c.snapshotConnectionState()
+	historyFile := args.HistoryFile
+	history := &controlHistory{entries: c.editorHistory(), onRecall: func() { e.startTyping(pause) },
+		skip: e.answering, onAdd: func(line string) { saveHistory(historyFile, line) }}
 	e.terminal.History = history
 	e.history = history
 	if vi {
@@ -661,6 +663,8 @@ type controlHistory struct {
 	// Terminal adds the line before ReadLine returns it, so the host key
 	// question is still asked then if the line answers it.
 	skip func() bool
+	// onAdd, when set, gets every entry added (saveHistory).
+	onAdd func(entry string)
 }
 
 func (h *controlHistory) Add(entry string) {
@@ -668,6 +672,9 @@ func (h *controlHistory) Add(entry string) {
 	if (h.skip != nil && h.skip()) || strings.TrimSpace(entry) == "" || (len(h.entries) > 0 && h.entries[0] == entry) ||
 		utf8.RuneCountInString(entry) >= editorMaxLine {
 		return
+	}
+	if h.onAdd != nil {
+		h.onAdd(entry)
 	}
 	h.entries = append([]string{entry}, h.entries...)
 	if len(h.entries) > controlHistoryMax {

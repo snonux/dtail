@@ -10,7 +10,7 @@ Flags take one or two dashes (`-files` = `--files`). `-h` prints the most used f
 | `dgrep` | `--regex RE` (default `.`), `--grep RE` (alias), `--invert`, `--before N`, `--after N`, `--max N` |
 | `dtail` | the `dgrep` filter flags, `--query Q`, `--timeout N`, `--shutdownAfter N` (seconds, default 86400), `--no-interactive`, `--colorTable`, `--wideColorTable`, `--checkHealth` (deprecated, use `dtailhealth`) |
 | `dmap` | `--query Q`, `--timeout N`, `--no-interactive` |
-| `dtailhealth` | `--server HOST[:PORT]`, `--logger` (default none), `--logLevel` (default none), `--hostname-override`, `--trustChangedHostKeys`, `--no-auth-key` (no effect), `--pprof`, `--version`. No `--cfg`, no `--auth-key-path`, none of the shared flags. |
+| `dtailhealth` | `--server HOST[:PORT]` (also `--servers`, or without a flag; several separated by commas), `--logger` (default none), `--logLevel` (default none), `--hostname-override`, `--trustChangedHostKeys`, `--no-auth-key` (no effect), `--pprof`, `--version`. No `--cfg`, no `--auth-key-path`, none of the shared flags. |
 
 ## Shared by dcat, dgrep, dtail, dmap
 

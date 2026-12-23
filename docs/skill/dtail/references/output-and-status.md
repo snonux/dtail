@@ -10,6 +10,8 @@
 
 ## Read progress
 
+On a terminal, one-shot `dcat`, `dgrep` and `dmap` draw a progress line on stderr by themselves (instead of the `STATS` lines), and `dmap` marks interim tables `(so far, N% read)`. Agents do not rely on it: pass `--progress` with stderr in a file.
+
 `dcat`, `dgrep` and `dmap` report how much of the files the servers have read so far, summed over all servers. Every dserver sends it about once a second (hidden `.syn progress` frame of protocol 5) and a final one before the session ends. The client shows it while it changes:
 
 - **Default:** as extra fields of the `STATS` lines on stdout, every 3 s, dropped by `--quiet` and `--plain` like the rest of `STATS`. The fields of a `STATS` line are sorted by name.
