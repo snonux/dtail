@@ -9,4 +9,6 @@ import "golang.org/x/sys/unix"
 const (
 	ioctlReadTermios  = unix.TCGETS
 	ioctlWriteTermios = unix.TCSETS
+	// noControlChar in Termios.Cc switches a control character off.
+	noControlChar = 0
 )

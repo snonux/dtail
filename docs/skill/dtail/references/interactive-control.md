@@ -46,6 +46,8 @@ Short forms, the same in every client and the query builder: `?` (`:help`), `q` 
 
 ## Pausing
 
+On a terminal of at least 40x10 the bottom rows are a status bar (`LIVE`, `READY`, `PAUSED`, `IDLE`; servers, files, filter) and an input row; answers open in a panel above them (Esc closes it). Typing does not pause the output there; Enter on an empty line and Ctrl-S do. `--plain`, `Client.StatusBarDisable: true`, a smaller terminal or redirected stdout keep the plain display, which the rest of this section describes.
+
 Typing a command pauses the output until Enter (a hint line says so). `:help` and `:fields` leave it paused until the next empty line. `:reload`, `:query`, `:tail`, `:probe` resume first. A rejected line keeps the pause. Paused output applies backpressure to the servers (nothing is buffered, except up to 4 MiB held while Tab waits for a server). A line started while paused gets the prompt `dtail> `.
 
 ## Session semantics

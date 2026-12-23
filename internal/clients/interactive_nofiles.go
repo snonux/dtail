@@ -24,8 +24,11 @@ const (
 // completesPaths reports whether w is the line editor's output, whose
 // Tab completes paths; the plain control lines complete nothing.
 func completesPaths(w io.Writer) bool {
-	_, ok := w.(editorWriter)
-	return ok
+	switch w.(type) {
+	case editorWriter, dockAnswers:
+		return true
+	}
+	return false
 }
 
 // stdinIsPipe reports whether the process's stdin is no terminal, which is

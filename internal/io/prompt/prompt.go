@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/mimecast/dtail/internal/logging"
@@ -28,6 +29,7 @@ type Prompt struct {
 	question string
 	answers  []Answer
 	logger   logging.Logger
+	output   io.Writer
 }
 
 type pausingLogger interface {
@@ -52,8 +54,11 @@ func (p *Prompt) askString() string {
 
 // New returns a new prompt.
 func New(question string, logger logging.Logger) *Prompt {
-	return &Prompt{question: question, logger: logging.OrNop(logger)}
+	return &Prompt{question: question, logger: logging.OrNop(logger), output: os.Stdout}
 }
+
+// SetOutput has the question written to w instead of stdout.
+func (p *Prompt) SetOutput(w io.Writer) { p.output = w }
 
 // Add an answer.
 func (p *Prompt) Add(answer Answer) {
@@ -67,7 +72,7 @@ func (p *Prompt) Ask(input io.Reader) {
 	p.pauseLogging()
 
 	for {
-		_, _ = fmt.Print(p.askString())
+		_, _ = io.WriteString(p.output, p.askString())
 		answerStr, err := reader.ReadString('\n')
 		if err != nil {
 			answer, _ := p.answer("no")

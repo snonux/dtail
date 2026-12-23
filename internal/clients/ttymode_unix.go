@@ -3,6 +3,7 @@
 package clients
 
 import (
+	"errors"
 	"os"
 	gosignal "os/signal"
 	"syscall"
@@ -50,6 +51,32 @@ func (m *cbreakTTY) reapply() error {
 	}
 	return unix.IoctlSetTermios(m.fd, ioctlWriteTermios, &m.cbreak)
 }
+
+// passKeys has Ctrl-C, Ctrl-Z, Ctrl-S and Ctrl-Q read as keys, or for false
+// send their signals and stop the output again (dockKeys).
+func (m *cbreakTTY) passKeys(on bool) error {
+	m.cbreak.Cc[unix.VINTR], m.cbreak.Cc[unix.VSUSP] = m.saved.Cc[unix.VINTR], m.saved.Cc[unix.VSUSP]
+	m.cbreak.Iflag = m.saved.Iflag
+	if on {
+		m.cbreak.Cc[unix.VINTR], m.cbreak.Cc[unix.VSUSP] = noControlChar, noControlChar
+		m.cbreak.Iflag &^= unix.IXON
+	}
+	return m.reapply()
+}
+
+// signalTerminalGroup sends sig to the jobs a key of the terminal would
+// send it to: this process's group.
+func signalTerminalGroup(sig os.Signal) error {
+	number, ok := sig.(syscall.Signal)
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	return syscall.Kill(0, number)
+}
+
+// stopTerminalGroup stops this process's group as Ctrl-Z does and returns
+// once it goes on.
+func stopTerminalGroup() error { return signalTerminalGroup(syscall.SIGTSTP) }
 
 // restore sets the mode the terminal had before enterCbreakMode. It does
 // nothing while dtail runs in the background: the shell owns the terminal

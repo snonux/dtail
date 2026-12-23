@@ -4,6 +4,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mimecast/dtail/internal/clients/clientlog"
@@ -145,6 +146,12 @@ type interactivePause struct {
 	// prober is told about every pause and resume, as it holds back its
 	// periodic rounds while the output is paused; nil without one.
 	prober *interactiveProber
+	// docked is set in a session with a dock (interactive_dock.go): the
+	// line has a row of its own, so typing pauses nothing, and the bar
+	// shows the pause, so no message tells it.
+	docked bool
+	// shown is paused for the status bar, which another goroutine draws.
+	shown atomic.Bool
 	// mu guards wanted, blocked, draining, drained and writing, which the
 	// drain goroutine shares with the control loop. It is taken before the locks of the
 	// logger, the gate and the hold, never under them.
@@ -206,6 +213,7 @@ func (p *interactivePause) pause() {
 	}
 	p.paused = true
 	p.typing = false
+	p.shown.Store(true)
 	p.prober.setOutputPaused(true)
 	p.mu.Lock()
 	p.wanted = true
@@ -231,7 +239,7 @@ func (p *interactivePause) pause() {
 // paused already (an explicit pause then stays explicit). It reports whether
 // this call paused it, so the editor shows its hint once per typed line.
 func (p *interactivePause) pauseTyping() bool {
-	if p.paused {
+	if p.paused || p.docked {
 		return false
 	}
 	p.pause()
@@ -252,6 +260,7 @@ func (p *interactivePause) resume() bool {
 	}
 	p.paused = false
 	p.typing = false
+	p.shown.Store(false)
 	p.mu.Lock()
 	p.wanted = false
 	p.resumed.Broadcast()
@@ -404,7 +413,7 @@ func (c *baseClient) handleInteractiveLine(tty io.Writer, line string,
 	if err != nil {
 		return false, writeControlLine(tty, styleOf(tty).failure("interactive query error: "+err.Error()))
 	}
-	if resumesBeforeRun(command.kind) && pause.resume() && !typing {
+	if resumesBeforeRun(command.kind) && pause.resume() && !typing && !pause.docked {
 		if writeErr := writeControlLine(tty, styleOf(tty).paused(interactiveResumedMessage)); writeErr != nil {
 			return false, writeErr
 		}
@@ -415,7 +424,7 @@ func (c *baseClient) handleInteractiveLine(tty io.Writer, line string,
 		// answer is only read while the writers go on (awaitTableProbe).
 		c.awaitTableProbe(pause, command.table)
 	}
-	if keepsPause(command.kind) && (typing || !pause.paused) {
+	if keepsPause(command.kind) && !pause.docked && (typing || !pause.paused) {
 		resumeAfter = false
 		return false, c.keepPausedAfter(tty, pause, command)
 	}
@@ -426,12 +435,15 @@ func (c *baseClient) handleInteractiveLine(tty io.Writer, line string,
 // after a pause for typing) or pauses the output and prints the help.
 func (c *baseClient) togglePause(tty io.Writer, pause *interactivePause, typing bool) error {
 	if pause.resume() {
-		if typing {
+		if typing || pause.docked {
 			return nil
 		}
 		return writeControlLine(tty, styleOf(tty).paused(interactiveResumedMessage))
 	}
 	pause.pause()
+	if pause.docked {
+		return nil
+	}
 	if err := writeControlLine(tty, styleOf(tty).paused(interactivePausedMessage)); err != nil {
 		return err
 	}

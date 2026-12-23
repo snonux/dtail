@@ -122,22 +122,15 @@ func (fp *filteringProcessor) processLine(data []byte) error {
 }
 
 // processBlock is processLine for every line of block, which all end in a
-// newline. Without local context it only looks at the lines to pass on: the
-// others are searched together and only counted. It returns early, without an
-// error, once ctx is done.
+// newline. It only looks at the lines to pass on: the others are searched
+// together and only counted. It returns early, without an error, once ctx is
+// done.
 func (fp *filteringProcessor) processBlock(ctx context.Context, block []byte) error {
-	done := ctx.Done()
 	if fp.ltx.Has() {
-		for len(block) > 0 && !isDone(done) {
-			end := bytes.IndexByte(block, '\n') + 1
-			if err := fp.processLine(block[:end]); err != nil {
-				return err
-			}
-			block = block[end:]
-		}
-		return nil
+		return fp.processBlockWithContext(ctx, block)
 	}
 
+	done := ctx.Done()
 	counted := 0 // the lines in block[:counted] are in the line count
 	fp.search.Reset(block)
 	for {
@@ -159,6 +152,75 @@ func (fp *filteringProcessor) processBlock(ctx context.Context, block []byte) er
 	}
 	fp.stats.skipLines(bytes.Count(block[counted:], []byte{'\n'}))
 	return nil
+}
+
+// processBlockWithContext is processBlock with local context.
+func (fp *filteringProcessor) processBlockWithContext(ctx context.Context, block []byte) error {
+	done := ctx.Done()
+	at := 0
+	fp.search.Reset(block)
+	for {
+		start, end, found := fp.search.Next()
+		if !found {
+			start = len(block)
+		}
+		if at < start {
+			if err := fp.processLinesBetweenMatches(done, block[at:start]); err != nil {
+				return err
+			}
+		}
+		if !found || isDone(done) {
+			return nil
+		}
+		if err := fp.processContextLine(block[start:end], true); err != nil {
+			return err
+		}
+		at = end
+	}
+}
+
+// processLinesBetweenMatches handles lines that do not match: the first ones
+// can be after-context, the last ones before-context, and the lines in between
+// are only counted.
+func (fp *filteringProcessor) processLinesBetweenMatches(done <-chan struct{}, lines []byte) error {
+	for fp.afterCount > 0 && len(lines) > 0 {
+		if isDone(done) {
+			return nil
+		}
+		end := bytes.IndexByte(lines, '\n') + 1
+		if err := fp.processContextLine(lines[:end], false); err != nil {
+			return err
+		}
+		lines = lines[end:]
+	}
+
+	before := len(lines)
+	for count := 0; count < fp.ltx.BeforeContext && before > 0; count++ {
+		before = bytes.LastIndexByte(lines[:before-1], '\n') + 1
+	}
+	if before > 0 {
+		fp.stats.skipLines(bytes.Count(lines[:before], []byte{'\n'}))
+	}
+	for lines = lines[before:]; len(lines) > 0; {
+		end := bytes.IndexByte(lines, '\n') + 1
+		if err := fp.processContextLine(lines[:end], false); err != nil {
+			return err
+		}
+		lines = lines[end:]
+	}
+	return nil
+}
+
+// processContextLine counts a line of which it is known whether it matches,
+// and handles it with local context.
+func (fp *filteringProcessor) processContextLine(data []byte, matched bool) error {
+	fp.stats.updatePosition()
+	if fp.ltx.BeforeContext > 0 {
+		lineBuf := pool.BytesBuffer.Get().(*bytes.Buffer)
+		lineBuf.Write(data)
+		return fp.processOwnedLine(lineBuf, fp.stats.totalLineCount(), matched)
+	}
+	return fp.processRawContextLine(data, matched)
 }
 
 func isDone(done <-chan struct{}) bool {
@@ -237,7 +299,11 @@ func (fp *filteringProcessor) ProcessFilteredRaw(raw []byte) error {
 // processRawContext filters max/after-only reads without copying rejected
 // input. Neither mode retains lines, so emitted input can also be borrowed.
 func (fp *filteringProcessor) processRawContext(raw []byte) error {
-	if !fp.matches(raw) {
+	return fp.processRawContextLine(raw, fp.matches(raw))
+}
+
+func (fp *filteringProcessor) processRawContextLine(raw []byte, matched bool) error {
+	if !matched {
 		fp.stats.updateLineNotMatched()
 		if fp.ltx.AfterContext > 0 && fp.afterCount > 0 {
 			fp.afterCount--
@@ -306,6 +372,12 @@ func (fp *filteringProcessor) emitBefore(lineNum uint64) error {
 
 // processWithContext handles lines when local context is enabled
 func (fp *filteringProcessor) processWithContext(rawLine *bytes.Buffer, lineNum uint64) error {
+	return fp.processOwnedLine(rawLine, lineNum, fp.matches(rawLine.Bytes()))
+}
+
+// processOwnedLine is processWithContext for a line of which it is known
+// whether it matches.
+func (fp *filteringProcessor) processOwnedLine(rawLine *bytes.Buffer, lineNum uint64, matched bool) error {
 	// rawLine remains ours until it is buffered, recycled, or handed to the
 	// underlying processor. Keep that ownership explicit so a panic while
 	// emitting before-context cannot strand the still-pending matching line.
@@ -315,8 +387,6 @@ func (fp *filteringProcessor) processWithContext(rawLine *bytes.Buffer, lineNum 
 			fp.recycleBytesBuffer(ownedRawLine)
 		}
 	}()
-
-	matched := fp.matches(rawLine.Bytes())
 
 	if !matched {
 		fp.stats.updateLineNotMatched()

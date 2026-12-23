@@ -17,7 +17,7 @@ Sleep 3s
 Type ":fields QUERIES"
 Enter
 Sleep 4s
-# :fields keeps the output paused; an empty line resumes it.
+# :fields answers in the panel; an empty line closes it.
 Enter
 Sleep 2s
 Type ":query "

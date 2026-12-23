@@ -47,6 +47,7 @@ var (
 		{"after", "N", "also N lines after each match"},
 		{"max", "N", "stop reading a file after N matches"},
 	}}
+	helpTime  = helpFlag{"time", "RANGE", "only lines of a time range, e.g. 12:30..12:45, both ends included"}
 	helpQuery = helpGroup{"Query", []helpFlag{
 		{"query", "QUERY", "MapReduce query, see docs/querylanguage.md"},
 		{"timeout", "SECONDS", "stop reading after this time"},
@@ -56,6 +57,9 @@ var (
 		{"quiet", "", "no messages of the client itself"},
 		{"noColor", "", "no colors"},
 	}}
+	helpFilterTime = helpGroup{helpFilter.title, append(slices.Clone(helpFilter.flags), helpTime)}
+	helpTimeOnly   = helpGroup{helpFilter.title, []helpFlag{helpTime}}
+	helpQueryTime  = helpGroup{helpQuery.title, append(slices.Clone(helpQuery.flags), helpTime)}
 	helpReadOutput = helpGroup{helpOutput.title, append(slices.Clone(helpOutput.flags),
 		helpFlag{"progress", "", "how far the read is, on stderr"})}
 	helpInteractive = helpGroup{"Interactive", []helpFlag{
@@ -93,7 +97,7 @@ var helpPages = map[string]helpPage{
 			{"dgrep --servers web1,web2 --files /var/log/app.log --grep ERROR", "find the errors"},
 			{"dgrep --files app.log.gz --grep 'timeout|refused' --before 2", "a local, compressed file"},
 		},
-		groups: []helpGroup{helpWhere, helpFilter, helpReadOutput, helpInteractive, helpConnection},
+		groups: []helpGroup{helpWhere, helpFilterTime, helpReadOutput, helpInteractive, helpConnection},
 	},
 	"dcat": {
 		purpose: "print files of many servers",
@@ -102,7 +106,7 @@ var helpPages = map[string]helpPage{
 			{"dcat --servers web1,web2 --files /etc/hostname", "a file of two servers"},
 			{"dcat --plain --files app.log.zst", "a local, compressed file"},
 		},
-		groups: []helpGroup{helpWhere, helpReadOutput, helpInteractive, helpConnection},
+		groups: []helpGroup{helpWhere, helpTimeOnly, helpReadOutput, helpInteractive, helpConnection},
 	},
 	"dmap": {
 		purpose: "count and group the log lines of many servers",
@@ -112,7 +116,7 @@ var helpPages = map[string]helpPage{
 			{"dmap --servers servers.txt --files /var/log/app.log \\\n" +
 				"      --query 'from STATS select count($line) group by $hostname'", "run a query"},
 		},
-		groups: []helpGroup{helpWhere, helpQuery, helpReadOutput, helpInteractiveBoth, helpConnection},
+		groups: []helpGroup{helpWhere, helpQueryTime, helpReadOutput, helpInteractiveBoth, helpConnection},
 	},
 }
 
