@@ -12,17 +12,18 @@ const ScannerBufferSize = 1024 * 1024
 
 // ScannerBufferCapacity is the length and capacity of the buffers
 // ScannerBufferPool hands out. bufio.Scanner uses the capacity of the buffer
-// it is given, so a snapshot read with the default MaxLineLength, whose
-// maximum token size is MaxLineLength + 1, never grows out of the pooled
-// buffer, not even for a line longer than 1 MiB.
+// it is given, so a read with the default MaxLineLength, whose maximum token
+// size is MaxLineLength + 1, never grows out of the pooled buffer, not even for
+// a line longer than 1 MiB.
 const ScannerBufferCapacity = ScannerBufferSize + 1
 
 // ScannerBufferPool provides a pool of ScannerBufferCapacity (1 MiB + 1 byte)
 // buffers for scanner operations to reduce allocation overhead in the
-// direct-output read path. A scanner uses the pooled buffer as its initial
-// buffer; when its maximum token size is larger (a snapshot read with a
-// MaxLineLength above 1 MiB), bufio.Scanner grows into a buffer of its own for
-// a longer line, and the pooled one is returned unchanged.
+// direct-output read path. A snapshot read reads its blocks of lines into one
+// (see lineBlockReader in package fs). A scanner uses the pooled buffer as its
+// initial buffer; when more is needed (a MaxLineLength above 1 MiB), both grow
+// into a buffer of their own for a longer line, and the pooled one is returned
+// unchanged.
 var ScannerBufferPool = sync.Pool{
 	New: func() any {
 		buf := make([]byte, ScannerBufferCapacity)
