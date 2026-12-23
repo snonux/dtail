@@ -48,51 +48,52 @@ type followLineProcessor struct {
 	atLineStart bool
 }
 
-// readWithProcessorOptimized reads from the file using buffered line reading
-// instead of byte-by-byte reading for better performance
+// readWithProcessorOptimized reads the file once, in blocks of whole lines, so
+// that the filter can search many lines at once.
 func (f *ReadFile) readWithProcessorOptimized(ctx context.Context, fd *os.File, reader *bufio.Reader,
 	truncate <-chan struct{}, filterProcessor *filteringProcessor) error {
 
 	defer filterProcessor.resetGeneration()
 
-	// The scanner starts in the pooled buffer (1 MiB + 1 byte) and only grows
-	// (into a buffer of its own, which the pool never sees) for a line longer
-	// than that, up to scannerTokenLimit, so with the default MaxLineLength it
-	// never grows. The pooled buffer is put back unchanged.
-	scanner := bufio.NewScanner(reader)
 	bufPtr := pool.GetScannerBuffer()
 	defer pool.PutScannerBuffer(bufPtr)
-	scanner.Buffer(*bufPtr, f.scannerTokenLimit())
+	blocks := newLineBlockReader(reader, *bufPtr, f.maxBlockSize())
 
-	scanner.Split(func(data []byte, atEOF bool) (advance int, token []byte, err error) {
-		return f.scanLinesWithMaxLength(ctx, data, atEOF)
-	})
-
-	for scanner.Scan() {
-		select {
-		case <-ctx.Done():
+	for {
+		block, wholeLines := blocks.next()
+		if len(block) == 0 {
+			return blocks.readError()
+		}
+		if ctx.Err() != nil {
 			return nil
-		default:
 		}
 		if err := f.checkSnapshotTruncation(fd, truncate); err != nil {
 			return err
 		}
-		if err := filterProcessor.processLine(scanner.Bytes()); err != nil {
+
+		var err error
+		if wholeLines {
+			// A full line within the limit ends a sequence of split chunks,
+			// so the next long line warns again.
+			f.warnedAboutLongLine = false
+			err = filterProcessor.processBlock(ctx, block)
+		} else {
+			// The start of a line longer than the limit, or a last line
+			// without a newline.
+			advance, token, splitErr := f.scanLinesWithMaxLength(ctx, block, true)
+			if splitErr != nil {
+				return splitErr
+			}
+			blocks.unread(len(block) - advance)
+			err = filterProcessor.processLine(token)
+		}
+		if err != nil {
 			if isEarlyStop(err) {
 				return nil
 			}
 			return err
 		}
 	}
-
-	if err := scanner.Err(); err != nil {
-		if errors.Is(err, io.EOF) && f.follow {
-			return nil
-		}
-		return err
-	}
-
-	return nil
 }
 
 func (f *ReadFile) newFilteringProcessor(ltx lcontext.LContext,
@@ -128,11 +129,10 @@ func (f *ReadFile) checkSnapshotTruncation(fd *os.File, truncate <-chan struct{}
 
 // isEarlyStop reports whether err is the io.EOF sentinel that filteringProcessor
 // returns from processWithContext once a max-count (-m/-max) limit is reached.
-// This is a NORMAL early stop, not a genuine I/O error: bufio.Scanner signals
-// real end-of-input via Scan()==false and never returns io.EOF from
-// ProcessFiltered*, so any io.EOF bubbling up from the filter can only be the
-// max-count sentinel. It must be swallowed here, otherwise it leaks out to the
-// caller and is logged as a spurious SERVER|...|ERROR|...|EOF line. Real
+// This is a NORMAL early stop, not a genuine I/O error: the readers handle the
+// real end of the input themselves, so any io.EOF bubbling up from the filter
+// can only be the max-count sentinel. It must be swallowed here, otherwise it
+// leaks out to the caller and is logged as a spurious SERVER|...|ERROR|...|EOF line. Real
 // (non-EOF) processor errors are left untouched so they still surface.
 //
 // Bare equality (== io.EOF) is intentional and must NOT become errors.Is: the
@@ -144,14 +144,24 @@ func isEarlyStop(err error) bool {
 	return err == io.EOF //nolint:errorlint // Wrapped EOF is a downstream write failure, not the private early-stop sentinel.
 }
 
-// scannerTokenLimit returns the maximum token size of the snapshot read
-// scanner for the configured line limit (see ScannerTokenLimit).
+// maxBlockSize returns the size of a line of exactly the configured limit and
+// its newline, so that no line within a block is longer than the limit.
+func (f *ReadFile) maxBlockSize() int {
+	size := f.scannerTokenLimit()
+	if limit := f.lineLimit(); limit < size {
+		return limit + 1
+	}
+	return size
+}
+
+// scannerTokenLimit returns the maximum token size of a scanner for the
+// configured line limit (see ScannerTokenLimit).
 func (f *ReadFile) scannerTokenLimit() int {
 	return ScannerTokenLimit(f.lineLimit())
 }
 
-// scanLinesWithMaxLength is a custom split function for bufio.Scanner that
-// respects MaxLineLength (see SplitLine): a line of up to lineLimit() bytes
+// scanLinesWithMaxLength is a split function in the form of bufio.SplitFunc
+// that respects MaxLineLength (see SplitLine): a line of up to lineLimit() bytes
 // before its newline (or the end of the input) is one token, a longer one is
 // cut into chunks of lineLimit() bytes, after warning the client about the
 // long line (once per sequence of cut chunks). It is kept context-aware so

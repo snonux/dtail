@@ -14,11 +14,14 @@ import (
 const (
 	// maxInstructions bounds the program, and so the size of one state.
 	maxInstructions = 4096
-	// maxClasses bounds the width of a transition table row.
-	maxClasses = 256
+	// maxClasses bounds the width of a transition table row. With the three
+	// special columns, a column still fits into a byte.
+	maxClasses = 253
 	// maxClassWork bounds the work of deriving the character classes, in
 	// instruction matches, so that compiling a pattern stays cheap.
 	maxClassWork = 1 << 20
+	// maxTwoByteRune is the last character with a two-byte encoding.
+	maxTwoByteRune = 0x7FF
 )
 
 // ErrUnsupported is returned by Compile for a pattern whose automaton would
@@ -42,10 +45,16 @@ type Program struct {
 	starts []rune
 	// classes is parallel to starts.
 	classes []uint8
-	// ascii holds the class of every single-byte character.
-	ascii [utf8.RuneSelf]uint8
+	// twoByteClasses holds the class of every character of up to two bytes.
+	twoByteClasses [maxTwoByteRune + 1]uint8
 	// representatives holds one character of each class.
 	representatives []rune
+	// columns holds the column of every byte in a transition table row: the
+	// class of a single-byte character, or multiByte.
+	columns [256]uint8
+	// columnsOfLines is columns for reading several lines at once: a newline
+	// is the end of a line.
+	columnsOfLines [256]uint8
 
 	limits   limits
 	matchers sync.Pool
@@ -106,6 +115,11 @@ func (p *Program) Match(line []byte) (matched, ok bool) {
 	} else if len(p.prefix) > 0 && !bytes.Contains(line, p.prefix) {
 		return false, true
 	}
+	return p.matchCandidate(line)
+}
+
+// matchCandidate is Match for a line that has the prefix.
+func (p *Program) matchCandidate(line []byte) (matched, ok bool) {
 	if p.thrashing.Load() {
 		return false, false
 	}
@@ -116,6 +130,52 @@ func (p *Program) Match(line []byte) (matched, ok bool) {
 		p.thrashing.Store(true)
 	}
 	return matched, ok
+}
+
+// FindLine returns the bounds of the first line that contains a match, its
+// newline included. Every line of lines ends in a newline, except possibly the
+// last one, and is matched without it. As for Match, everything else is
+// meaningless when ok is false.
+func (p *Program) FindLine(lines []byte) (start, end int, found, ok bool) {
+	if len(p.prefix) > 0 {
+		return p.findLineWithPrefix(lines)
+	}
+	if p.thrashing.Load() {
+		return 0, 0, false, false
+	}
+	m := p.matchers.Get().(*matcher)
+	start, end, found, ok = m.findLine(lines)
+	p.matchers.Put(m)
+	if !ok {
+		p.thrashing.Store(true)
+	}
+	return start, end, found, ok
+}
+
+// findLineWithPrefix only matches the lines that contain the prefix.
+func (p *Program) findLineWithPrefix(lines []byte) (start, end int, found, ok bool) {
+	for start < len(lines) {
+		if !p.anchored {
+			at := bytes.Index(lines[start:], p.prefix)
+			if at < 0 {
+				return 0, 0, false, true
+			}
+			start += bytes.LastIndexByte(lines[start:start+at], '\n') + 1
+		}
+		line := lines[start:]
+		end = len(lines)
+		if i := bytes.IndexByte(line, '\n'); i >= 0 {
+			line = line[:i]
+			end = start + i + 1
+		}
+		if !p.anchored || bytes.HasPrefix(line, p.prefix) {
+			if found, ok = p.matchCandidate(line); found || !ok {
+				return start, end, found, ok
+			}
+		}
+		start = end
+	}
+	return 0, 0, false, true
 }
 
 // literalPrefix returns the text every match begins with, after the beginning
@@ -240,10 +300,45 @@ func (p *Program) buildClasses() error {
 		}
 		p.classes[i] = uint8(class)
 	}
-	for c := range p.ascii {
-		p.ascii[c] = p.classOf(rune(c))
+	for i, r := range p.starts {
+		if r > maxTwoByteRune {
+			break
+		}
+		end := rune(len(p.twoByteClasses))
+		if i+1 < len(p.starts) {
+			end = min(end, p.starts[i+1])
+		}
+		for ; r < end; r++ {
+			p.twoByteClasses[r] = p.classes[i]
+		}
 	}
+	for c := range p.columns {
+		if c < utf8.RuneSelf {
+			p.columns[c] = p.twoByteClasses[c]
+		} else {
+			p.columns[c] = uint8(p.multiByte())
+		}
+	}
+	p.columnsOfLines = p.columns
+	p.columnsOfLines['\n'] = uint8(p.endOfLine())
 	return nil
+}
+
+// The columns of a transition table row: one per class, then endOfText, then
+// endOfLine, then multiByte. The last one is never filled in, so that a byte
+// of a longer character always leaves the fast path of the matcher.
+func (p *Program) endOfText() int { return len(p.representatives) }
+func (p *Program) endOfLine() int { return len(p.representatives) + 1 }
+func (p *Program) multiByte() int { return len(p.representatives) + 2 }
+
+// decode returns the class and the length of the first character of text, which
+// is not a single-byte character.
+func (p *Program) decode(text []byte) (class uint8, width int) {
+	if len(text) >= 2 && 0xC2 <= text[0] && text[0] <= 0xDF && text[1]&0xC0 == 0x80 {
+		return p.twoByteClasses[int(text[0]&0x1F)<<6|int(text[1]&0x3F)], 2
+	}
+	r, width := utf8.DecodeRune(text)
+	return p.classOf(r), width
 }
 
 // classOf returns the class of any character.

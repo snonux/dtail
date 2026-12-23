@@ -2,6 +2,7 @@ package fs
 
 import (
 	"bytes"
+	"context"
 	"io"
 
 	"github.com/mimecast/dtail/internal/io/line"
@@ -27,6 +28,9 @@ type filteringProcessor struct {
 	// of testing before/after/max settings on every line. Method expressions
 	// need no per-filter closure allocation.
 	filterRaw func(*filteringProcessor, []byte) error
+	// search finds the lines of a block to pass on, see processBlock. It
+	// points to re.
+	search regex.LineSearch
 
 	// For local context handling
 	beforeBuf  []*bytes.Buffer
@@ -64,6 +68,7 @@ func newFilteringProcessor(ltx lcontext.LContext, processor line.Processor,
 	default:
 		filterProcessor.filterRaw = (*filteringProcessor).ProcessFilteredRaw
 	}
+	filterProcessor.search = regex.NewLineSearch(&filterProcessor.re)
 	return filterProcessor
 }
 
@@ -110,10 +115,59 @@ func (fp *filteringProcessor) restartSource() {
 // for the duration of the call only: without local context it takes the
 // zero-copy ProcessFilteredRaw path. Max/after context also borrows data;
 // before-context uses an owned pooled buffer. Every reader and subscriber
-// feeds its lines through here, so line numbering and filtering cannot diverge.
+// feeds its lines through here or, many at once, through processBlock.
 func (fp *filteringProcessor) processLine(data []byte) error {
 	fp.stats.updatePosition()
 	return fp.filterRaw(fp, data)
+}
+
+// processBlock is processLine for every line of block, which all end in a
+// newline. Without local context it only looks at the lines to pass on: the
+// others are searched together and only counted. It returns early, without an
+// error, once ctx is done.
+func (fp *filteringProcessor) processBlock(ctx context.Context, block []byte) error {
+	done := ctx.Done()
+	if fp.ltx.Has() {
+		for len(block) > 0 && !isDone(done) {
+			end := bytes.IndexByte(block, '\n') + 1
+			if err := fp.processLine(block[:end]); err != nil {
+				return err
+			}
+			block = block[end:]
+		}
+		return nil
+	}
+
+	counted := 0 // the lines in block[:counted] are in the line count
+	fp.search.Reset(block)
+	for {
+		start, end, ok := fp.search.Next()
+		if !ok {
+			break
+		}
+		if isDone(done) {
+			return nil
+		}
+		if counted < start {
+			fp.stats.skipLines(bytes.Count(block[counted:start], []byte{'\n'}))
+		}
+		fp.stats.updatePosition()
+		counted = end
+		if err := fp.emitRaw(block[start:end]); err != nil {
+			return err
+		}
+	}
+	fp.stats.skipLines(bytes.Count(block[counted:], []byte{'\n'}))
+	return nil
+}
+
+func isDone(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // processFollowLine hands the line on without its LF unless a

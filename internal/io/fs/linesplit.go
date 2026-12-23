@@ -9,7 +9,7 @@ import (
 	"github.com/mimecast/dtail/internal/logging"
 )
 
-// The line splitting of snapshot reads, shared by ReadFile and the journal
+// The line splitting of whole reads, shared by ReadFile and the journal
 // reader (internal/io/journal), so that a journal: target cuts its entries
 // at MaxLineLength exactly like a file read cuts its lines.
 

@@ -24,6 +24,12 @@ func (f *stats) updatePosition() {
 	f.lineCount++
 }
 
+// skipLines counts lines that are not passed on. The hit and transmit history
+// does not see them.
+func (f *stats) skipLines(count int) {
+	f.lineCount += uint64(count)
+}
+
 // updateFilteredLine records a line without local context: matching and
 // transmission have the same outcome. Capture the bucket once, since writes
 // to either history otherwise require its position to be loaded again.
