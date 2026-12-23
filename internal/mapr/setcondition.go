@@ -60,11 +60,16 @@ func makeSetConditions(tokens []token) (set []setCondition, err error) {
 			return sc, tokens[3:], nil
 		}
 
-		if f, err := strconv.ParseFloat(sc.rString, 64); err == nil {
+		// A plain number is a literal. Words such as inf and nan, which
+		// ParseFloat accepts too, may well be field names.
+		sc.rType = Field
+		if isNumericLiteral(sc.rString) {
+			f, err := strconv.ParseFloat(sc.rString, 64)
+			if err != nil {
+				return sc, nil, fmt.Errorf("parse number %q in 'set' clause: %w", sc.rString, err)
+			}
 			sc.rFloat = f
 			sc.rType = Float
-		} else {
-			sc.rType = Field
 		}
 		return sc, tokens[3:], nil
 	}

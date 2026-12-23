@@ -253,7 +253,7 @@ func (w *partialWalker) expectLead(lead, value, next Expect) Expect {
 func (w *partialWalker) stepWhere(st scannedToken, t token) {
 	switch w.cond {
 	case 0:
-		if w.conds > 0 && !w.joined && strings.EqualFold(t.str, "and") {
+		if w.conds > 0 && !w.joined && isBareWord(t, "and") {
 			w.joined = true
 			w.add(st.start, st.end, TokenKeyword)
 			return
@@ -352,7 +352,7 @@ func (w *partialWalker) addSetValue(st scannedToken, t token) {
 	case strings.HasSuffix(t.str, ")"):
 		w.addFunctionCall(st)
 	default:
-		w.add(st.start, st.end, operandKind(t, true))
+		w.add(st.start, st.end, operandKind(t, false))
 	}
 }
 
@@ -380,8 +380,9 @@ func (w *partialWalker) addFunctionCall(st scannedToken) {
 // operandKind classifies an operand of a where condition (whereCondition.fill)
 // or the value of a set condition: a quoted string, a number, or a field. A
 // numeric operator takes every operand that parses as a float as a number,
-// backticks or not; a string operator only a plain decimal number
-// (stringOperandType). A quoted operand of a numeric operator is rejected.
+// backticks or not; a string operator and set only a plain decimal number
+// (stringOperandType, makeSetConditions). A quoted operand of a numeric
+// operator is rejected.
 func operandKind(t token, numeric bool) TokenKind {
 	switch {
 	case !t.isBareword && numeric:
