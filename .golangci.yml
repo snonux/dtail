@@ -20,6 +20,15 @@ linters:
     paths:
       - ^integrationtests/
       - ^fixtures/
+    rules:
+      # A test may reuse err in a nested scope: there is no caller to lose it.
+      - path: _test\.go$
+        linters: [govet]
+        text: 'shadow: declaration of'
+      # The two equal calls each take a slot of the gate.
+      - path: ^internal/clients/connectors/connect_error_test\.go$
+        linters: [staticcheck]
+        text: SA4000
 
 formatters:
   enable:
