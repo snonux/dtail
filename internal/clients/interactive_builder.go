@@ -92,7 +92,22 @@ func startSessionSpec(args config.Args) SessionSpec {
 	if isQueryBuilder(args) {
 		return builderHoldSpec(args)
 	}
-	return NewSessionSpec(args)
+	return interactiveSessionSpec(args, stdinIsPipe)
+}
+
+// interactiveSessionSpec is NewSessionSpec for args, except that the
+// session of an interactive serverless dtail without files on a terminal
+// names no file instead of "-": stdin is not read there (see readsNoFiles),
+// and the read of "-" failed with "No such file(s) to read|-" right below
+// the hint that the session reads no files. Without files the session
+// yields no command and is held until files are named.
+func interactiveSessionSpec(args config.Args, stdinPiped func() bool) SessionSpec {
+	spec := NewSessionSpec(args)
+	if args.InteractiveQuery && args.Serverless && args.Mode == omode.TailClient && spec.Query == "" &&
+		slices.Equal(spec.Files, []string{probeStdin}) && !stdinPiped() {
+		spec.Files = nil
+	}
+	return spec
 }
 
 // builderHoldSpec is the session spec of the query builder's connections:
@@ -136,7 +151,7 @@ func (c *baseClient) handleBuilderLine(tty io.Writer, line string, pause *intera
 		return false, writeControlLine(tty, style.hint(builderEmptyLineHint))
 	}
 	current, _ := c.snapshotConnectionState()
-	command, err := parseBuilderCommand(current, line)
+	command, err := parseTerminalLine(current, line, parseBuilderCommand)
 	if err != nil {
 		return false, writeControlLine(tty, style.failure(builderErrorPrefix+errorLines(err)))
 	}
@@ -356,12 +371,9 @@ func (c *baseClient) writeBuilderState(writer io.Writer) error {
 func builderHelpText() string {
 	return "Commands: <query>, :query <query>, :reload --files <files>, :show, :fields [table], " +
 		":probe, :help, :quit. A line that does not start with a colon is the query.\n" +
-		"Tab guides through the query one step at a time (from, the table, select, ...), with the " +
-		"tables, fields and values the probe of the servers found in the files; Up/Down recall earlier " +
-		"lines; Alt-E (or Alt-V) edits the line in $VISUAL/$EDITOR; --edit-mode vi (or Client.EditMode) " +
-		"adds vi normal mode keys after Esc.\n" +
-		":fields lists the tables, fields and sample values found (:fields TABLE one table); " +
-		":probe probes now.\n" +
+		helpShortForms(config.Args{Mode: omode.MapClient}) + helpKeysLine +
+		"Tab also guides through the query, one step at a time (from, the table, select, ...).\n" +
+		":fields lists what the servers found in the files, :probe looks again.\n" +
 		"Build a MapReduce query and press Enter to run it, e.g.:\n" + helpExamples(
 		[2]string{"from STATS select count($line) group by $hostname", "a query, typed as it is"},
 		[2]string{"from STATS select $hostname,max($goroutines) group by $hostname order by max($goroutines)", ""},

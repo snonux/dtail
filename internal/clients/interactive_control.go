@@ -498,6 +498,8 @@ func (c *baseClient) runInteractiveCommand(tty io.Writer, command interactiveCom
 		return false, c.writeInteractiveState(tty)
 	case "fields":
 		return false, c.writeFieldsCommand(tty, command.table)
+	case "showfiles":
+		return false, c.writeSessionFiles(tty)
 	case "probe":
 		return false, c.runProbeCommand(tty)
 	case "quit":
@@ -507,6 +509,7 @@ func (c *baseClient) runInteractiveCommand(tty io.Writer, command interactiveCom
 		if reloadErr != nil {
 			return false, writeControlLine(tty, style.failure("reload failed: "+errorLines(reloadErr)))
 		}
+		clientlog.Flush(c.clientLogger())
 		return false, writeControlLine(tty, reloadAppliedMessage(style, command.spec.Query)+
 			outcome.message(style, c.profile.retry))
 	case "query":
@@ -803,16 +806,10 @@ func interactiveHelpText(args config.Args) string {
 		return builderHelpText()
 	}
 	head := helpCommandsLine(args) + " An empty line pauses or resumes the output.\n" +
-		"On a terminal typing pauses the output until the line is entered, Tab completes commands, " +
-		"flags, after a filter, query or files flag its current value, inside a query the query language " +
-		"and probed fields, inside --files remote paths; " +
-		"Up/Down recall earlier lines; Alt-E (or Alt-V) edits the line in $VISUAL/$EDITOR; " +
-		"--edit-mode vi (or Client.EditMode) adds vi normal mode keys after Esc.\n" +
-		":fields lists the tables, fields and sample values the background probe of the servers found " +
-		"(Tab completes them in a query); :probe probes now.\n"
-	const tail = "Flags not given keep their value; :show prints the current ones. " +
-		"Quote :reload values as in a shell; the query of :query and the regex of :tail are " +
-		"the rest of the line, unquoted (see docs/interactive-query.md)."
+		helpShortForms(args) + helpKeysLine +
+		":fields lists what the servers found in the files, :probe looks again.\n"
+	const tail = "Flags not given keep their value; :show prints the current ones. Quote the values of :reload as in a shell, " +
+		"nothing else (see docs/interactive-query.md)."
 	files := [2]string{":reload --files /var/log/a.log,/var/log/b.log", "other files (comma-separated)"}
 	switch {
 	case isInteractiveQueryMode(args):
@@ -832,6 +829,22 @@ func interactiveHelpText(args config.Args) string {
 	default:
 		return head + "Change what is read on the fly, e.g.:\n" + helpExamples(files) + tail
 	}
+}
+
+// helpKeysLine is the :help line about the keys, the same in every client
+// and in the query builder of dmap.
+const helpKeysLine = "Keys: Tab completes commands, flags, remote paths and queries; Up/Down recall earlier lines; " +
+	"Alt-E edits the line in $EDITOR; --edit-mode vi adds vi keys.\n"
+
+// helpShortForms is the :help line about the short forms expandControlLine
+// takes in the mode of args.
+func helpShortForms(args config.Args) string {
+	filter := ""
+	if hasTailCommand(args) || args.Mode == omode.GrepClient {
+		filter = "/ERROR shows only lines matching ERROR, / every line; "
+	}
+	return "Short: " + filter + ":files PATH reads other files; ? is :help; q is :quit; " +
+		"the first letters of a command do, such as :s for :show.\n"
 }
 
 // helpCommandsLine returns the first line of :help, naming the commands of
@@ -1103,7 +1116,8 @@ func bindInteractiveGrepFlags(fs *flag.FlagSet, next *config.Args, current confi
 // the unchanged workload (in dgrep reading and printing the file again)
 // although the user most likely meant to clear the regex. In a query session
 // --invert (unless --invert=false) is rejected with errReloadQueryInvert, as
-// the query's table filter is never inverted (applyQueryRegex). Values not given
+// the query's table filter is never inverted (applyQueryRegex). A negative
+// number is rejected too. Values not given
 // on the line keep the current ones and are not checked, so e.g. a
 // serverless stdin session with no files can still reload other flags.
 func validateInteractiveReloadArgs(fs *flag.FlagSet, next config.Args) error {
@@ -1119,9 +1133,23 @@ func validateInteractiveReloadArgs(fs *flag.FlagSet, next config.Args) error {
 			err = errors.New("--grep '' is ignored; use --regex '' to clear the regex")
 		case f.Name == "invert" && isInteractiveQueryMode(next) && f.Value.String() == "true":
 			err = errReloadQueryInvert
+		case isNegativeInt(f.Value):
+			err = fmt.Errorf("--%s must not be negative, got %s", f.Name, f.Value)
 		}
 	})
 	return err
+}
+
+// isNegativeInt reports whether the value of a flag is a number below zero,
+// which none of the numeric :reload flags (--before, --after, --max,
+// --timeout) has a meaning for.
+func isNegativeInt(value flag.Value) bool {
+	getter, ok := value.(flag.Getter)
+	if !ok {
+		return false
+	}
+	number, ok := getter.Get().(int)
+	return ok && number < 0
 }
 
 // hasNonBlankFile reports whether a comma-separated --files value names at
@@ -1156,7 +1184,7 @@ func buildInteractiveSessionSpec(args config.Args) (config.Args, SessionSpec, er
 		return args, SessionSpec{}, err
 	}
 
-	spec := NewSessionSpec(normalizedArgs)
+	spec := interactiveSessionSpec(normalizedArgs, stdinIsPipe)
 	if _, commandErr := spec.Commands(); commandErr != nil {
 		return args, SessionSpec{}, commandErr
 	}

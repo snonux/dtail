@@ -74,15 +74,26 @@ type fileProgress struct {
 	// open is the file the reader has open, to follow its size while it is
 	// read (refreshSize); nil before the open and after the read ended.
 	open atomic.Pointer[os.File]
+	// part is the part of the file being read, nil for all of it.
+	part atomic.Pointer[fs.ByteRange]
 }
 
 var _ fs.ByteCounter = (*fileProgress)(nil)
+var _ fs.RangeCounter = (*fileProgress)(nil)
 
 // Opened takes the file as just opened, its size (which may have changed
 // since its validation) and starts the bytes read over, as the read does.
 func (f *fileProgress) Opened(file *os.File) {
 	f.open.Store(file)
 	f.read.Store(0)
+	f.part.Store(nil)
+	f.refreshSize()
+}
+
+// Selected takes the part of the open file that is read, whose size counts
+// instead of that of the file.
+func (f *fileProgress) Selected(part fs.ByteRange) {
+	f.part.Store(&part)
 	f.refreshSize()
 }
 
@@ -96,7 +107,14 @@ func (f *fileProgress) refreshSize() {
 		return
 	}
 	if info, err := file.Stat(); err == nil {
-		f.size.Store(info.Size())
+		size := info.Size()
+		if part := f.part.Load(); part != nil {
+			if part.End >= 0 {
+				size = min(size, part.End)
+			}
+			size = max(size-part.Start, 0)
+		}
+		f.size.Store(size)
 	}
 }
 

@@ -59,13 +59,14 @@ type readCommand struct {
 // server-side error: those are in the server log only, like the warnings the
 // client gets ("check server logs").
 const (
-	readFailureCommand     = protocol.CommandFailureReadCommand
-	readFailureNoFile      = protocol.CommandFailureNoFile
-	readFailureGlobCapped  = protocol.CommandFailureGlobCapped
-	readFailurePermission  = protocol.CommandFailurePermission
-	readFailureReader      = protocol.CommandFailureReader
-	readFailureReadingFile = protocol.CommandFailureReadingFile
-	readFailureOutput      = protocol.CommandFailureOutputTooLarge
+	readFailureCommand      = protocol.CommandFailureReadCommand
+	readFailureNoFile       = protocol.CommandFailureNoFile
+	readFailureGlobCapped   = protocol.CommandFailureGlobCapped
+	readFailurePermission   = protocol.CommandFailurePermission
+	readFailureReader       = protocol.CommandFailureReader
+	readFailureReadingFile  = protocol.CommandFailureReadingFile
+	readFailureOutput       = protocol.CommandFailureOutputTooLarge
+	readFailureNoTimestamps = protocol.CommandFailureNoTimestamps
 )
 
 type pendingInputReservationKeyType struct{}
@@ -220,6 +221,12 @@ func (r *readCommand) Start(ctx context.Context, ltx lcontext.LContext,
 	}
 	path, ok := r.parsePath(ctx, args[1])
 	if !ok {
+		return
+	}
+	if _, ok := timeWindowFrom(ctx); ok && r.mode == omode.TailClient {
+		r.sendServerMessage(ctx, logging.WarnMessage(r.logger, r.logContext,
+			"A follow read does not support a time range"))
+		r.reportFailure(ctx, readFailureCommand)
 		return
 	}
 
@@ -554,6 +561,7 @@ func (r *readCommand) read(ctx context.Context, ltx lcontext.LContext,
 
 	factory := readerFactoryFor(r.mode)
 	readerOptions := r.readerOptions(path, target, globID, serverMessages, progress)
+	readerOptions.time = r.timeSelection(ctx)
 	// Output is the one and only read path. read() is only ever invoked for the
 	// cat/grep/tail command handlers (see makeReadCommandHandler), and MapReduce
 	// always builds a Aggregate for both server mode and serverless (see
@@ -772,6 +780,12 @@ func (r *readCommand) reportFailure(ctx context.Context, reason string) {
 // also reported to the user with a visible warning, as those lines are lost
 // although the file was read; any other error is a failure to read the file.
 func (r *readCommand) reportReadError(ctx context.Context, err error) {
+	if errors.Is(err, fs.ErrNoTimestamps) {
+		r.sendServerMessage(ctx, logging.WarnMessage(r.logger, r.logContext,
+			"Unable to select the time range", err))
+		r.reportFailure(ctx, readFailureNoTimestamps)
+		return
+	}
 	if !errors.Is(err, errOutputPayloadTooLarge) {
 		r.reportFailure(ctx, readFailureReadingFile)
 		return

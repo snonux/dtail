@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -89,7 +90,13 @@ type ReadOptions struct {
 	// so map) consumes of its file, the compressed bytes for a compressed
 	// file, and learns the file's size at every open (see ByteCounter).
 	// Follow reads and the stdin pipe count nothing.
-	Progress      ByteCounter
+	Progress ByteCounter
+	// Time, when set, passes on only the lines of a time window, numbered from
+	// 1. An uncompressed file is not read whole for it but searched for the
+	// window. It cannot be combined with a follow read, SeekEOF, StartOffset
+	// or StartFile. Start returns ErrNoTimestamps when it cannot tell the
+	// times of the lines.
+	Time          *TimeSelection
 	MaxLineLength int
 	Logger        logging.Logger
 }
@@ -131,6 +138,11 @@ type ReadFile struct {
 	handOverAtEOF func(offset int64, file os.FileInfo) bool
 	// progress, if set, counts the bytes read of the file (ReadOptions.Progress).
 	progress ByteCounter
+	// timeSelection, if set, selects the lines to read (ReadOptions.Time).
+	timeSelection *TimeSelection
+	// timeLimit ends the read of the open file where its time window ends; nil
+	// for a source that is read from its beginning.
+	timeLimit *io.LimitedReader
 	// Warned already about a long line.
 	warnedAboutLongLine bool
 	// Maximum line length before a line is split.
@@ -190,6 +202,7 @@ func NewReadFile(options ReadOptions) (*ReadFile, error) {
 		initialOffsetInSplitLine: options.StartOffsetInSplitLine && options.StartOffset > 0,
 		initialFile:              options.StartFile,
 		handOverAtEOF:            options.HandOverAtEOF,
+		timeSelection:            options.Time,
 	}
 	if !follow {
 		readFile.progress = options.Progress
@@ -204,6 +217,10 @@ func validateStartOffset(options ReadOptions) error {
 	}
 	if err := validateHandOver(options); err != nil {
 		return err
+	}
+	if options.Time != nil && (options.Mode == omode.TailClient || options.SeekEOF ||
+		options.StartOffset != 0 || options.StartFile != nil) {
+		return errors.New("a time range needs a snapshot read from the beginning of the file")
 	}
 	switch {
 	case options.StartOffset == 0:
@@ -356,7 +373,7 @@ func (f *ReadFile) makeFileReader() (reader *bufio.Reader, fd *os.File, decompre
 		return
 	}
 
-	reader, decompressor, err = f.makeCompressedFileReader(f.countedSource(fd))
+	reader, decompressor, err = f.makeCompressedFileReader(f.limitedSource(f.countedSource(fd)))
 	if err == nil {
 		initialOffset := f.initialOffset
 		f.seekInitialEOF = false
@@ -366,6 +383,17 @@ func (f *ReadFile) makeFileReader() (reader *bufio.Reader, fd *os.File, decompre
 			"initialOffset", initialOffset)
 	}
 	return
+}
+
+// limitedSource returns source so that timeLimit can end it early, if the read
+// is one that can start at the time range.
+func (f *ReadFile) limitedSource(source io.Reader) io.Reader {
+	f.timeLimit = nil
+	if f.timeSelection == nil || CompressionFormat(f.filePath) != "" {
+		return source
+	}
+	f.timeLimit = &io.LimitedReader{R: source, N: math.MaxInt64}
+	return f.timeLimit
 }
 
 // seekInitialPosition applies SeekEOF or StartOffset. Both are cleared only once

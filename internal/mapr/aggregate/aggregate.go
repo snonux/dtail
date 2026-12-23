@@ -669,6 +669,13 @@ func NewProcessor(aggregate *Aggregate, globID string) *Processor {
 // records from bare CR characters in unfinished or length-split follow lines.
 func (p *Processor) PreserveLineTerminators() bool { return p.aggregate.preserveWhitespace }
 
+// ReadsHeader implements line.HeaderReader for log formats whose first line
+// names the fields.
+func (p *Processor) ReadsHeader() bool {
+	parser, ok := p.aggregate.parser.(logformat.HeaderParser)
+	return ok && parser.ParsesHeader()
+}
+
 // newSourceKey returns a parser source key no other processor or source
 // generation of this aggregate uses.
 func (a *Aggregate) newSourceKey(globID string) string {

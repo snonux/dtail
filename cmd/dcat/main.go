@@ -18,6 +18,7 @@ func run() int {
 	var args config.Args
 	runner := cli.BindCommonClientFlags(flag.CommandLine, &args)
 	runner.WithBrushFactory(brush.New)
+	cli.BindTimeRangeFlag(flag.CommandLine, &args)
 	return runner.RunClientWithBrush("dcat", func(args config.Args, cfg config.RuntimeConfig,
 		loggers clients.LoggerDependencies, colorizer *brush.Brush) (clients.Client, error) {
 		return clients.NewCatClient(args, cfg, loggers, colorizer)

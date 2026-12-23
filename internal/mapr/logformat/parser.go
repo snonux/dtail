@@ -81,6 +81,13 @@ type WhitespacePreservingParser interface {
 	PreserveWhitespace() bool
 }
 
+// HeaderParser is implemented by parsers that take the names of the fields from
+// the first line of a source.
+type HeaderParser interface {
+	Parser
+	ParsesHeader() bool
+}
+
 // MakeFieldsInto parses maprLine into dst when parser supports it and falls
 // back to Parser.MakeFields otherwise. It returns the map holding the parsed
 // fields: dst on the fast path, the map Parser.MakeFields returned (which the

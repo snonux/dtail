@@ -9,6 +9,10 @@ Applies when the control TTY is a terminal; a non-terminal control TTY reads pla
 - Alt-E or Alt-V opens the line in `$VISUAL`/`$EDITOR`/`vi`; the saved text (line breaks as blanks) comes back to be entered.
 - Bracketed paste: pasted text is inserted as typed text; a pasted line ending in a line break runs.
 
+## Field listing
+
+`:fields` prints every field with sample values, or one line per table where that does not fit the terminal; `:fields TABLE` prints one table with samples.
+
 ## Tab completion
 
 - Commands, the mode's `:reload` flags, and the current `--grep`/`--regex`/`--query`/`--files` value.

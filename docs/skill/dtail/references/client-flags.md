@@ -1,6 +1,6 @@
 # Client flags
 
-Flags take one or two dashes (`-files` = `--files`). Check a deployed binary with `-h` and `--version` if it may be older.
+Flags take one or two dashes (`-files` = `--files`). `-h` prints the most used flags of a client with examples, `--help-all` every flag (older binaries: `-h` prints every flag). Check a deployed binary with them and `--version` if it may be older.
 
 ## Per command
 
@@ -23,6 +23,7 @@ Flags take one or two dashes (`-files` = `--files`). Check a deployed binary wit
 | `--known-hosts-path`, `--trustAllHosts`, `--trustChangedHostKeys` | Host key file and trust decisions. |
 | `--plain` | Payload only, without the `REMOTE` source prefix; implies quiet and no color. |
 | `--quiet` | No periodic `STATS` lines (and so no progress fields in them). |
+| `--time RANGE` | `dcat`, `dgrep`, `dmap`: only lines with a timestamp in `TIME`, `FROM..TO`, `FROM..` or `..TO`, borders included. `HH:MM[:SS]` is today on each server, else `YYYY-MM-DD` or `'YYYY-MM-DD HH:MM[:SS]'`. Found by binary search in uncompressed files. Line numbers count from the start of the range. Exit `2` with `read: no log timestamps found` if the format is unknown (`Server.TimestampFormats`). |
 | `--progress` | `dcat`, `dgrep`, `dmap`: write the read progress as `PROGRESS` lines to stderr, also with `--plain`/`--quiet`, and a final line at the end (see [output-and-status.md](output-and-status.md#read-progress)). |
 | `--noColor` | No terminal colors (payload, tables, interactive output). |
 | `--logger`, `--logDir`, `--logLevel` (info; serverless warn), `--log-payload` | Client log sink; see [output-and-status.md](output-and-status.md). |

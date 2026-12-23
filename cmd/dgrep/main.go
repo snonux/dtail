@@ -19,6 +19,7 @@ func run() int {
 	var grep string
 	runner := cli.BindCommonClientFlags(flag.CommandLine, &args)
 	runner.WithBrushFactory(brush.New)
+	cli.BindTimeRangeFlag(flag.CommandLine, &args)
 	flag.BoolVar(&args.RegexInvert, "invert", false, "Invert regex")
 	flag.IntVar(&args.AfterContext, "after", 0, "Print lines of trailing context after matching lines")
 	flag.IntVar(&args.BeforeContext, "before", 0, "Print lines of leading context before matching lines")

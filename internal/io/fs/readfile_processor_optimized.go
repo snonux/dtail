@@ -55,6 +55,29 @@ func (f *ReadFile) readWithProcessorOptimized(ctx context.Context, fd *os.File, 
 
 	defer filterProcessor.resetGeneration()
 
+	selection, err := f.startTimeSelection(ctx, fd, filterProcessor)
+	if err != nil {
+		if isEarlyStop(err) {
+			return nil
+		}
+		return err
+	}
+	if selection == nil {
+		return f.readBlocks(ctx, fd, reader, truncate, filterProcessor.processBlock, filterProcessor.processLine)
+	}
+	err = selection.finish(f.readBlocks(ctx, fd, reader, truncate, selection.processBlock, selection.processPart))
+	if errors.Is(err, ErrNoTimestamps) {
+		return fmt.Errorf("%s: %w", f.filePath, err)
+	}
+	return err
+}
+
+// readBlocks reads the open file in blocks. It passes blocks of whole lines to
+// processBlock, and the parts of a line longer than the limit and a last line
+// without a newline to processLine.
+func (f *ReadFile) readBlocks(ctx context.Context, fd *os.File, reader *bufio.Reader, truncate <-chan struct{},
+	processBlock func(context.Context, []byte) error, processLine func([]byte) error) error {
+
 	bufPtr := pool.GetScannerBuffer()
 	defer pool.PutScannerBuffer(bufPtr)
 	blocks := newLineBlockReader(reader, *bufPtr, f.maxBlockSize())
@@ -76,7 +99,7 @@ func (f *ReadFile) readWithProcessorOptimized(ctx context.Context, fd *os.File, 
 			// A full line within the limit ends a sequence of split chunks,
 			// so the next long line warns again.
 			f.warnedAboutLongLine = false
-			err = filterProcessor.processBlock(ctx, block)
+			err = processBlock(ctx, block)
 		} else {
 			// The start of a line longer than the limit, or a last line
 			// without a newline.
@@ -85,7 +108,7 @@ func (f *ReadFile) readWithProcessorOptimized(ctx context.Context, fd *os.File, 
 				return splitErr
 			}
 			blocks.unread(len(block) - advance)
-			err = filterProcessor.processLine(token)
+			err = processLine(token)
 		}
 		if err != nil {
 			if isEarlyStop(err) {

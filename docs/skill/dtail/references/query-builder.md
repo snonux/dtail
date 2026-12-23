@@ -11,8 +11,8 @@
 
 - The typed line is the query (unquoted); `:query QUERY` works too.
 - Tab completes the query, guided from `from` (see [interactive-editing.md](interactive-editing.md)); Tab on an empty line starts with `from `.
-- Commands: `:fields [table]`, `:probe`, `:show` (`workload=builder`, the files), `:help`, `:reload --files PATH` (its only flag; just changes the files and re-probes), `:quit` (nothing runs; exit `0`, or `1` if a held connection failed). `:tail` is rejected.
-- A command word without its colon (`quit`, `exit`, `q`, `help`, `show`, `fields`, `probe`, `reload`, `query`) gets a hint instead of a parse error. An empty line answers with what to type.
+- Commands: `:fields [table]`, `:probe`, `:show` (`workload=builder`, the files), `:help`, `:files PATH` or `:reload --files PATH` (its only flag; just changes the files and re-probes), `:quit` (nothing runs; exit `0`, or `1` if a held connection failed). `:tail` is rejected.
+- A command word without its colon (`quit`, `exit`, `help`, `show`, `fields`, `probe`, `reload`, `query`) gets a hint instead of a parse error. An empty line answers with what to type.
 - A query that does not parse, or one entered while no files are named, is answered and the builder stays open.
 - A multi-line paste becomes one line that runs only on Enter; input still pending when the builder ends is discarded, not passed to the shell.
 - Log lines (connection errors, server warnings) are printed above the prompt.

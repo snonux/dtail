@@ -65,7 +65,7 @@ Time spent in the host key check does not count, as the unknown host question ma
 * On a transient connect failure (EOF during the handshake, a timeout, a reset or refused connection) the client halves the limit.
 * After every 8 sessions that come up, it raises the limit by one, so the client recovers slowly after a storm of failures.
 
-A one-shot `dcat`, `dgrep` or `dmap` (without `--interactive-query`) also retries a host after a transient failure. It puts the host at the end of its connect queue and connects to the other servers first. The host is tried again after 2 seconds, and after 4 more seconds if it fails again, three attempts in all.
+A one-shot `dcat`, `dgrep` or `dmap` (without `--interactive-query`) also retries a host after a transient failure. It puts the host at the end of its connect queue and connects to the other servers first. The host is tried again after 2 seconds, and after 4 more seconds if it fails again, three attempts in all. Each failure is logged at once as `Unable to connect, trying again in 2s (attempt 1 of 3)` with its reason. `dtailhealth` connects once and reports a refused server at once.
 
 `dtail` in follow mode instead keeps one reconnect loop per server. With `--interactive-query`, each server is connected to once and a refused host is reported at once, so that `:probe` and the exit status see it as done.
 

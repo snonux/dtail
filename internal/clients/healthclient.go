@@ -40,6 +40,7 @@ func NewHealthClient(args config.Args, cfg config.RuntimeConfig, loggers LoggerD
 		newHandler: func(server string) handlers.Handler {
 			return handlers.NewHealthHandler(server, loggers.Client)
 		},
+		dialOnce: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize health client: %w", err)

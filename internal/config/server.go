@@ -155,6 +155,11 @@ type ServerConfig struct {
 	// spawning unbounded goroutines and exhausting server memory/CPU.
 	// Default is 1000. Set to 0 to keep the built-in default.
 	MaxGlobTargets int `json:",omitempty"`
+	// TimestampFormats are timestamp formats of log files, in the notation of
+	// Go's time package, that --time tries before the built-in ones (see
+	// logtime.ParseLayout), e.g. "02.01.2006 15:04:05". dserver refuses to
+	// start with one it does not understand.
+	TimestampFormats []string `json:",omitempty"`
 }
 
 // Create a new default server configuration.

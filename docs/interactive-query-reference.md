@@ -57,12 +57,13 @@ Lines starting with `:` are commands:
 
 * `:fields [table]`, `:probe` and `:help` work as in `dtail`.
 * `:show` prints the files and `workload=builder`.
-* `:reload --files PATH` names or changes the files (Tab lists paths). `--files` is the only flag here.
+* `:files PATH` (or `:reload --files PATH`, whose only flag here is `--files`) names or changes the files. Tab lists paths.
 * `:quit` leaves without running anything.
+* The [short forms](#short-forms) `?`, `q` and the first letters of a command work as everywhere.
 
 Without `--files` the builder says `the session reads no files: :reload --files PATH` and does not run a query until files are named.
 
-A command word typed without its colon (`quit`, `exit`, `q`, `help`, `show`, `fields`, `probe`, `reload`, `query`) is answered with the command you probably meant, for example `"quit" is no query: type :quit`, instead of a parse error. An empty line is answered with what to type, as there is no output to pause. `:tail` is rejected, as in `dmap`.
+A command word typed without its colon (`quit`, `exit`, `help`, `show`, `fields`, `probe`, `reload`, `query`) is answered with the command you probably meant, for example `"quit" is no query: type :quit`, instead of a parse error. An empty line is answered with what to type, as there is no output to pause. `:tail` is rejected, as in `dmap`.
 
 ### A query given as an argument
 
@@ -76,6 +77,21 @@ A query given as a positional argument must contain `select` followed by a blank
 ## Control commands
 
 `:query` exists only in `dtail` and `dmap`, `:tail` only in `dtail`. A rejected command is answered with `interactive query error: ...`, and the running workload goes on unchanged.
+
+### Short forms
+
+They mean the same in every client and in the query builder. They exist at the terminal only; the [JSON control channel](./agent-control.md) takes full commands.
+
+| Typed | Means |
+| --- | --- |
+| `/regex` | Only the lines matching `regex`, in `dtail` (as `:tail regex`, so it also leaves a running query) and `dgrep`. It ends an `--invert` in effect. The regex is the rest of the line, unquoted. |
+| `/` | Every line again. |
+| `:files PATHS` | Reads other files, as `:reload --files PATHS`. `:files` alone prints the current ones. |
+| `?` | `:help` |
+| `q` | `:quit` |
+| The first letters of a command | That command, if only one starts so: `:s` is `:show`. `:q` is always `:quit`. |
+
+`dcat` prints every line and a query selects its lines with `where`, so there `/regex` is answered with what to use instead. A mistyped command is answered with the command it resembles (`unknown command ":feilds": did you mean :fields?`), and text without a colon with how to filter for it or run it as a query.
 
 ### `:reload <flags>`
 
@@ -97,11 +113,13 @@ Prints the current state: `mode`, `workload` (`query` while a query runs, otherw
 
 ### `:help`
 
-Prints the commands and examples of changing the workload for the client's mode: the grep filter for `dtail` and `dgrep` (`--grep`, `--regex`, `--before`/`--after`, `--invert`, `--files`), the MapReduce query for `dmap` and for `dtail` while it runs a query, the files for `dcat`, and `:query` and `:tail` examples where the mode has them. Every example is a valid line in that mode. The output stays paused after `:help` (see [Pausing the output](#pausing-the-output)).
+Prints the commands, the short forms, the keys and examples of changing the workload for the client's mode: the grep filter for `dtail` and `dgrep` (`--grep`, `--regex`, `--before`/`--after`, `--invert`, `--files`), the MapReduce query for `dmap` and for `dtail` while it runs a query, the files for `dcat`, and `:query` and `:tail` examples where the mode has them. Every example is a valid line in that mode. The output stays paused after `:help` (see [Pausing the output](#pausing-the-output)).
 
 ### `:fields [table]`
 
 Prints what the background field probe of the servers found (see [Background field probe](#background-field-probe)). For each log format, the server's default format first, it lists the tables with their fields and up to five sample values each, the format's `$variables` and the notes of its probe. It also shows which servers answered, how old the data is, the default log format, the servers' probe errors (for example a file that could not be read) and whether an answer was cut at its size limit. Names and values a server sent are printed in Go quoting where they are not plain printable text. Until a probe has answered, `:fields` says so.
+
+Where this listing would not fit the terminal, `:fields` prints one line per table with the names of its fields, and `:fields TABLE` shows the sample values (a log format without tables keeps one sample value per field).
 
 With a table name (any case, as in a query's `from` clause), only that table is printed, with the `$variables` its lines carry. The client first asks the servers to probe that table on its own: a table probe searches up to 4 MiB at the end of each file for the table's lines, so a table that logs rarely gets fields and samples too. The client waits up to 2 seconds for the answer, printing no output meanwhile, and asks again for the same table only after a minute. A line such as `table ORDERS probed on its own: 3 lines of it sampled` tells what was found.
 
@@ -136,7 +154,7 @@ Tab always completes, so you cannot type a literal tab into a value; use `\t` in
 
 ### What Tab completes
 
-* The command: `:re<Tab>` gives `:reload `, and `:<Tab>` lists the commands of the client (with `:query` in `dtail` and `dmap`, `:tail` in `dtail`).
+* The command: `:re<Tab>` gives `:reload `, and `:<Tab>` lists the commands of the client (with `:query` in `dtail` and `dmap`, `:tail` in `dtail`). `:files` completes from `:fil` on, its paths as those of `--files`.
 * After `:query `, the query (see [Completing a query](#completing-a-query)). Candidates are inserted as they are, without shell escaping: `:query from ST<Tab>` gives `:query from STATS `, and a sample value is inserted in the query's own double quotes (`eq "web1" `).
 * After `:fields`, the tables the probe found (`:fields st<Tab>` gives `:fields STATS`).
 * After `:reload`, the flags of the client's mode. They come from the same definition the `:reload` parser uses, so only accepted flags are offered: `--gr<Tab>` gives `--grep ` in `dtail` and `dgrep`, and nothing in `dmap`. Boolean flags are also offered as `--invert=false`.
@@ -271,11 +289,11 @@ Which flags `:reload` accepts depends on the mode the client runs in:
 | `dcat` | only the flags every client has |
 | the `dmap` query builder | only `--files` |
 
-`--files` names the files to read, `--plain` and `--quiet` select the output mode, and `--timeout` is the maximum time `dserver` collects data before it disconnects.
+`--files` names the files to read, `--plain` and `--quiet` select the output mode (`--plain=false` and `--quiet=false` switch it off again), and `--timeout` is the maximum time `dserver` collects data before it disconnects.
 
 Flags you do not give keep their current value (`:show` prints them). A reload needs at least one flag. A rejected reload keeps the current workload running unchanged.
 
-A reload must leave the session something to do. `--files` needs at least one non-blank file: `--files ''`, `--files ' '` and `--files ,` are rejected. In `dmap` and in `dtail` running a query, a blank `--query` is rejected.
+A reload must leave the session something to do. `--files` needs at least one non-blank file: `--files ''`, `--files ' '` and `--files ,` are rejected. In `dmap` and in `dtail` running a query, a blank `--query` is rejected. A negative number for `--before`, `--after`, `--max` or `--timeout` is rejected too.
 
 In a query, `--invert` is rejected with a reason: a query selects the lines of its table itself, so its filter is never inverted. `--invert=false` is accepted and changes nothing. While `dtail` runs a query, `--grep`, `--regex`, `--before`, `--after` and `--max` are unknown to `:reload`; go back to following lines with `:tail` (or `:tail <regex>`) first.
 

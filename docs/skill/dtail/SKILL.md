@@ -31,6 +31,7 @@ DTail reads, searches, follows and aggregates log files (plain, gzip, zstd) and 
 3. **Prefer finite commands.** `dgrep`, `dcat`, `dmap` end on their own. `dtail` follows forever: bound it with `--shutdownAfter SECONDS`.
 4. **Never leave a client waiting for a terminal.** Pass `--no-interactive` to `dtail` and `dmap` when a TTY may be attached; always give `dmap` a `--query` (without one it opens the query builder on a terminal, or exits `1` with `no mapreduce query specified`).
 5. **Filter with one regex on the server.** Regexes are fast, so send one precise `--regex` (`'ERROR|FATAL'`, `'(?i)timeout'`) rather than one run per word, or a `dcat` piped into a local `grep`. **Quote** globs, regexes and queries in single quotes (queries hold `$`). Use `--files`, `--regex`/`--grep` and `--query` rather than positional arguments; flags go before positional paths.
+   When the time of interest is known, add `--time 12:30..13:00` instead of matching timestamps with the regex: the servers then read only that part of each file.
 6. **Machine-readable output (agent-runs mode only):** `--plain --logger stdout`, or at least `--noColor`: colors are not turned off for pipes. Server warnings can still appear in the stream. Guide-me commands omit `--plain` (rule 1).
 7. **Check the exit status and WARN lines** before calling a result complete: `dgrep` exits `0` with no match; `dmap` exits `0` even with an incomplete result and says so in a WARN line.
 8. **Report scope:** hosts and paths queried, what failed or was missing. A subset of hosts answering is not a fleet-wide answer.
@@ -44,6 +45,7 @@ DTail reads, searches, follows and aggregates log files (plain, gzip, zstd) and 
 ```sh
 dcat  --servers 'web01,web02:2223' --files '/var/log/app/*.log'
 dgrep --servers servers.txt --files '/var/log/app/*.log' --regex 'ERROR|FATAL' --before 2 --after 3
+dgrep --servers servers.txt --files '/var/log/app/*.log' --regex ERROR --time '2026-12-23 12:30..13:00'
 dtail --servers servers.txt --files 'journal:myapp.service' --regex ERROR --shutdownAfter 60 --no-interactive
 dmap  --servers servers.txt --files '/var/run/dserver/log/*.log' --no-interactive \
       --query 'from STATS select $hostname,max($goroutines) group by $hostname'
@@ -89,4 +91,4 @@ Load only the file the task needs.
 
 ## Sources of truth
 
-The user documentation lives at the top level of `docs/` (`quickstart.md`, `examples.md`, `querylanguage.md`, `logformats.md`, `interactive-query.md` (short guide) and `interactive-query-reference.md` (all rules), `server-configuration.md`, `installation.md`, `auth-key-fast-reconnect.md`, `testing.md`); developer notes in `docs/dev/`, `AGENTS.md` (a short index) and `docs/agents/` (its detailed sections). Clients and `dserver` speak protocol 5 and must be upgraded together. When a deployed binary may be older than this skill, check `--version` and `-h` before relying on a flag.
+The user documentation lives at the top level of `docs/` (`quickstart.md`, `examples.md`, `querylanguage.md`, `logformats.md`, `interactive-query.md` (short guide) and `interactive-query-reference.md` (all rules), `server-configuration.md`, `installation.md`, `auth-key-fast-reconnect.md`, `testing.md`); developer notes in `docs/dev/`, `AGENTS.md` (a short index) and `docs/agents/` (its detailed sections). Clients and `dserver` speak protocol 5 and must be upgraded together. When a deployed binary may be older than this skill, check `--version` and `--help-all` (`-h` on older binaries) before relying on a flag.

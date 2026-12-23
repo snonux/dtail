@@ -153,7 +153,7 @@ type ttyMode interface {
 const editorMaxLine = 4096
 
 // interactiveEditor edits control lines with golang.org/x/term's Terminal in
-// cbreak mode (enterCbreakMode): Tab completes (completeEditorLine: a
+// cbreak mode (enterCbreakMode): Tab completes (completeTerminalLine: a
 // --files value's remote paths first, else completeInteractive),
 // Up/Down recall earlier lines (in vi mode through the vi layer, which
 // shares their history position with k/j), and typing a command pauses
@@ -294,6 +294,7 @@ func (e *interactiveEditor) watchTerminal(ttyFd int, watch func(onContinue, onRe
 		if width, height, err := term.GetSize(ttyFd); err == nil && width > 0 && height > 0 {
 			_ = e.terminal.SetSize(width, height)
 			e.screen.setWidth(width)
+			e.screen.setHeight(height)
 		}
 	}
 	e.resize()
@@ -307,8 +308,20 @@ func (e *interactiveEditor) watchTerminal(ttyFd int, watch func(onContinue, onRe
 		if !e.editing && !e.closed {
 			_ = e.mode.reapply()
 			e.setPasteMode(true)
+			e.redrawAfterStop()
 		}
 	}, e.resize)
+}
+
+// redrawAfterStop draws the line being edited again, below what the shell wrote
+// while dtail was stopped: after fg the line was still there, but only what
+// was typed from then on was visible. An empty line without a prompt draws
+// nothing, and a job continued in the background leaves the shell's
+// terminal alone.
+func (e *interactiveEditor) redrawAfterStop() {
+	if e.terminal != nil && e.mode.foreground() {
+		_, _ = e.terminal.Write(nil)
+	}
 }
 
 // bindKeys gives the Terminal its history, its key callback (editorKey)
@@ -340,7 +353,7 @@ func (e *interactiveEditor) bindKeys(c *baseClient, pause *interactivePause, vi 
 // sequences. A key that inserts text (or Tab) pauses the output
 // for typing; unbound keys (PageUp, F-keys, Ctrl-G) change nothing on the
 // line and must not freeze the output unnoticed. Tab completes
-// (completeEditorLine, which may wait briefly for a path listing or a
+// (completeTerminalLine, which may wait briefly for a path listing or a
 // table probe, the paused output held meanwhile) and is consumed; a comma typed right after the blank Tab inserted after a
 // finished query item replaces that blank (commaAfterItemBlank, not in vi
 // normal mode, where the comma is a motion); all other keys are left to
@@ -376,7 +389,7 @@ func (c *baseClient) editorKey(e *interactiveEditor, pause *interactivePause,
 	if e.answering() {
 		return line, pos, true
 	}
-	result := c.completeEditorLine(pause, line, pos)
+	result := c.completeTerminalLine(pause, line, pos)
 	e.rememberItemBlank(result)
 	// x/term releases its lock around this callback, so writing here is
 	// safe: Write clears the line, prints the listing (header, heading,
@@ -477,7 +490,7 @@ func (e *interactiveEditor) readPastedOrTyped() (string, error) {
 }
 
 func (e *interactiveEditor) Writer() io.Writer {
-	return editorWriter{Writer: editorOutput{editor: e}, styled: e.style}
+	return editorWriter{Writer: editorOutput{editor: e}, styled: e.style, screen: e.screen}
 }
 
 // editorOutput is where the editor's control output goes: to the Terminal,

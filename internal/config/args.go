@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mimecast/dtail/internal/lcontext"
+	"github.com/mimecast/dtail/internal/logtime"
 	"github.com/mimecast/dtail/internal/omode"
 
 	gossh "golang.org/x/crypto/ssh"
@@ -52,6 +53,10 @@ type SSHArgs struct {
 	TrustChangedHostKeys bool
 	UserName             string
 }
+
+// TimeRangeOption is the read command option that carries a logtime.Range.
+// Servers without protocol.CapabilityTimeRangeV1 ignore it.
+const TimeRangeOption = "time"
 
 // ControlJSON is the Args.Control value of the JSON control channel.
 const ControlJSON = "json"
@@ -103,8 +108,10 @@ type Args struct {
 	RegexStr    string
 	Serverless  bool
 	ServersStr  string
-	Timeout     int
-	What        string
+	// TimeRange selects the lines to read by their timestamps (--time).
+	TimeRange logtime.Range
+	Timeout   int
+	What      string
 }
 
 func (a *Args) String() string {
@@ -149,6 +156,7 @@ func (a *Args) String() string {
 	fmt.Fprintf(&sb, "ServersStr:%v,", a.ServersStr)
 	fmt.Fprintf(&sb, "Plain:%v,", a.Plain)
 	fmt.Fprintf(&sb, "Progress:%v,", a.Progress)
+	fmt.Fprintf(&sb, "TimeRange:%v,", a.TimeRange)
 	fmt.Fprintf(&sb, "Timeout:%v,", a.Timeout)
 	fmt.Fprintf(&sb, "TrustAllHosts:%v,", a.TrustAllHosts)
 	fmt.Fprintf(&sb, "TrustChangedHostKeys:%v,", a.TrustChangedHostKeys)
@@ -183,6 +191,10 @@ func (a *Args) SerializeOptions() string {
 	}
 	if !a.ReadShare.IsZero() {
 		options[ReadShareOption] = a.ReadShare.String()
+	}
+
+	if !a.TimeRange.IsZero() {
+		options[TimeRangeOption] = a.TimeRange.String()
 	}
 
 	return serializeOptions(options)

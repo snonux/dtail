@@ -99,6 +99,10 @@ func commandForLog(command string) string {
 // the group read takes a cat slot for the session, like a private read.
 func (r *readCommand) readShareGroup(ctx context.Context, target *fs.ValidatedReadTarget) (readhub.Group, bool) {
 	value, _ := ctx.Value(readShareKey).(string)
+	if _, ok := timeWindowFrom(ctx); ok {
+		// The members read all of the file.
+		return readhub.Group{}, false
+	}
 	if value == "" || r.readGroup == nil || r.serverless ||
 		(r.mode != omode.CatClient && r.mode != omode.GrepClient) ||
 		target == nil || target.Kind != fs.FileKind {
