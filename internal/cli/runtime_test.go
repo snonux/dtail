@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -209,5 +210,49 @@ func waitForHTTPError(t *testing.T, url string) {
 		case <-deadline.C:
 			t.Fatalf("timed out waiting for %s to stop serving", url)
 		}
+	}
+}
+
+// TestClientRuntimeStopWaitsForOutput checks that Stop waits for output that
+// is still being written, but only for a while once a signal ended the client:
+// the reader of its output may never read on.
+func TestClientRuntimeStopWaitsForOutput(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("interrupted=%v", interrupted), func(t *testing.T) {
+			release := make(chan struct{})
+			releaseOnce := sync.OnceFunc(func() { close(release) })
+			defer releaseOnce()
+			runtime, err := newClientRuntimeWithProfiler(context.Background(), profiling.Flags{}, "test",
+				func(_ context.Context, wg *sync.WaitGroup, _ source.Source) error {
+					go func() {
+						defer wg.Done()
+						<-release
+					}()
+					return nil
+				}, func(profiling.Config) clientProfiler { return &recordingClientProfiler{} })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if interrupted {
+				runtime.Cancel()
+			}
+			stopped := make(chan struct{})
+			go func() {
+				runtime.Stop()
+				close(stopped)
+			}()
+			select {
+			case <-stopped:
+				if !interrupted {
+					t.Fatal("Stop returned before the output was written")
+				}
+			case <-time.After(interruptedStopWait + time.Second):
+				if interrupted {
+					t.Fatal("Stop still waits for output nobody reads")
+				}
+			}
+			releaseOnce()
+			<-stopped
+		})
 	}
 }
