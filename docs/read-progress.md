@@ -3,11 +3,23 @@ Read progress of `dcat`, `dgrep` and `dmap`
 
 Reading a lot of logs takes a while. To show how far it got, every `dserver` reports how many bytes of its files it has read so far, and the client adds up the reports of all servers. Serverless mode reports progress the same way.
 
-You can see the progress in two places: in the `STATS` lines the client logs by default, or in `PROGRESS` lines on stderr with `--progress`.
+On a terminal you see it as a line below the output. Elsewhere it is in the `STATS` lines the client logs by default, and with `--progress` in `PROGRESS` lines on stderr.
+
+## On a terminal
+
+A `dcat`, `dgrep` or `dmap` that runs for more than a second shows how far it is and how long it will take:
+
+```
+[#########-----------]  49%  752.83MiB of 1.50GiB  250.94MiB/s  3s left  6 of 6 servers
+```
+
+The line is drawn on stderr and disappears when the read ends, so it also shows while the output goes to a file or a pipe (`dgrep ... > errors.txt`). It replaces the periodic `STATS` lines, which are not logged then. `--plain`, `--quiet`, `--progress`, a stderr that is no terminal and `"StatusBarDisable": true` in the `Client` section of the config file turn it off.
+
+A result table that `dmap` prints on a terminal before everything was read is marked `(so far, 49% read)`. The final one has no such note.
 
 ## In the `STATS` lines
 
-While at least one server reports progress, the client adds the progress fields to its `STATS` lines. These are logged at level `info` every 3 seconds, but only when something changed. Their fields are sorted by name:
+Where the line above is not shown and at least one server reports progress, the client adds the progress fields to its `STATS` lines. These are logged at level `info` every 3 seconds, but only when something changed. Their fields are sorted by name:
 
 ```console
 CLIENT|workstation01|INFO|STATS:STATS|bar=[######--------------]|bytes=1288490188|cgocalls=0|connected=2|connected%=100|cpu=8|eta=35s|files=3/10|goroutines=31|new=0|progress=1.20GiB/4.00GiB|progress%=30.0|rate=85.30MiB/s|reporting=2/2|servers=2|throttle=0|total=4294967296

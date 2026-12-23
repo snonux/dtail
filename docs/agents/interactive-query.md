@@ -16,4 +16,6 @@ Interactive query control is opt-in on the client with `--interactive-query`, ex
 - `writeApplied` marks an applied change in the output (`dock.mark`). For files that are read once the mark is written before the change is sent (`markNext`), as their lines can arrive before the last server confirmed; `dtail` still gets lines of the old workload until then and marks afterwards.
 - Tests: `interactive_dock_test.go` runs the dock against a small terminal emulator (`testScreen`), `integrationtests/interactive_dock_test.go` runs every client on a sized PTY.
 
+**Hints for a call that lacks something** (`internal/cli/hints.go`, `argumentHints`): missing files, and on a terminal a `dgrep` without a pattern, are named on stderr. They change neither stdout nor the exit status, so scripts keep working. `unknownTableHint` does the same in the panel for a query on a table the probes did not find.
+
 **Command line help** (`internal/cli/help.go`): `-h` prints the client's `helpPage` to stdout, `--help-all` every flag, and a wrong flag is answered with the error and a pointer to both. A new flag most users need goes on the page; `TestHelpNamesOnlyExistingFlags` (integration) checks the pages against the binaries.

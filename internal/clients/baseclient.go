@@ -284,7 +284,9 @@ func (c *baseClient) Start(ctx context.Context, statsCh <-chan string) (status i
 	if c.InteractiveQuery {
 		return c.startInteractiveControl(ctx, statsCh)
 	}
+	endLive := c.startLiveProgress()
 	status = c.runConnections(ctx, statsCh)
+	endLive()
 	// With --progress the last PROGRESS line follows the end of every
 	// session, so it holds the final numbers.
 	c.stats.finishProgress()
@@ -309,7 +311,7 @@ func (c *baseClient) runConnections(ctx context.Context, statsCh <-chan string) 
 		go c.hostKeyCallback.PromptAddHosts(ctx)
 	}
 	// Print client stats every time something on statsCh is received.
-	go c.stats.Start(ctx, c.throttleCh, statsCh, c.Quiet)
+	go c.stats.Start(ctx, c.throttleCh, statsCh, c.Quiet || c.stats.live != nil)
 
 	if isQueryBuilder(c.Args) {
 		// The query builder holds only the sessions its prober can use.

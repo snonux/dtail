@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mimecast/dtail/internal/mapr"
 )
 
 // fieldsEmptyMessage answers :fields while no server answered a probe yet.
@@ -484,4 +486,38 @@ func displayList(names []string) string {
 		shown[i] = displayText(name)
 	}
 	return strings.Join(shown, ", ")
+}
+
+// unknownTableHint says that the running query reads a table no server has
+// found in the files, with the tables found, or "" if one has, if nothing
+// was found yet or if the query's log format has no tables.
+func (c *baseClient) unknownTableHint() string {
+	_, spec := c.snapshotConnectionState()
+	if spec.Query == "" {
+		return ""
+	}
+	query, err := mapr.NewQuery(spec.Query, nil)
+	if err != nil || query.Table == "" {
+		return ""
+	}
+	snap := c.prober.catalogSnapshot()
+	format, ok := snap.Formats[query.EffectiveLogFormat(snap.DefaultLogFormat)]
+	if !ok {
+		return ""
+	}
+	var tables []string
+	for table := range format.Tables {
+		if strings.EqualFold(table, query.Table) {
+			return ""
+		}
+		if table != "" {
+			tables = append(tables, terminalLine(table))
+		}
+	}
+	if len(tables) == 0 {
+		return ""
+	}
+	slices.Sort(tables)
+	return fmt.Sprintf("no server has found table %s in the files yet, only %s; :fields %s looks for it",
+		query.Table, strings.Join(tables, ", "), query.Table)
 }
