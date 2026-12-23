@@ -145,7 +145,7 @@ func (s *scheduler) prepare(job *config.Scheduled, now time.Time) (dueJob, strin
 	}
 
 	args.SSHAuthMethods = append(args.SSHAuthMethods, gossh.Password(job.Name))
-	args.QueryStr = fmt.Sprintf("%s outfile %s", job.Query, outfile)
+	args.QueryStr = queryWithOutfile(job.Query, outfile)
 	return dueJob{job: job, args: args, outfile: outfile, rangeEnd: timeRangeEnd(job, now)}, ""
 }
 

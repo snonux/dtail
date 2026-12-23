@@ -121,7 +121,7 @@ func (c *continuous) runJob(ctx context.Context, job *config.Continuous) (dayCha
 	}
 
 	args.SSHAuthMethods = append(args.SSHAuthMethods, gossh.Password(job.Name))
-	args.QueryStr = fmt.Sprintf("%s outfile %s", job.Query, outfile)
+	args.QueryStr = queryWithOutfile(job.Query, outfile)
 	// A client whose discovery yields no server fails here with
 	// clients.ErrNoServers, so the job writes no outfile (it used to
 	// overwrite it with empty results) and runs again at the next retry.
