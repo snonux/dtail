@@ -58,7 +58,6 @@ func Run() error {
 func parseFlags() *Config {
 	cfg := &Config{
 		BaselineDir: "benchmarks/baselines",
-		Iterations:  "1x",
 	}
 
 	flag.StringVar(&cfg.Mode, "mode", "run", "Benchmark mode: run, baseline, compare, list, clean")
@@ -68,7 +67,7 @@ func parseFlags() *Config {
 	flag.BoolVar(&cfg.Memory, "memory", false, "Include memory profiling")
 	flag.StringVar(&cfg.OutputFile, "output", "", "Output file for results")
 	flag.BoolVar(&cfg.Verbose, "verbose", false, "Verbose output")
-	flag.StringVar(&cfg.Iterations, "iterations", cfg.Iterations, "Benchmark iterations (e.g., 3x)")
+	flag.StringVar(&cfg.Iterations, "iterations", cfg.Iterations, "Benchmark time or iterations, go test's -benchtime (e.g., 3x or 5s; default: that of go test)")
 	flag.StringVar(&cfg.BaselinePath, "baseline", "", "Baseline file for comparison")
 
 	flag.Parse()
@@ -84,6 +83,27 @@ func parseFlags() *Config {
 	return cfg
 }
 
+// goTestArgs returns the arguments of the go command that runs the benchmarks:
+// only the quick ones or all, with memory statistics or without. iterations is
+// the value of -benchtime; empty leaves it to go test.
+func goTestArgs(quick, memory, verbose bool, iterations string) []string {
+	pattern := "."
+	if quick {
+		pattern = "BenchmarkQuick"
+	}
+	args := []string{"test", "-bench=" + pattern}
+	if memory {
+		args = append(args, "-benchmem")
+	}
+	if iterations != "" {
+		args = append(args, "-benchtime="+iterations)
+	}
+	if verbose {
+		args = append(args, "-v")
+	}
+	return append(args, "./benchmarks")
+}
+
 func runBenchmarks(cfg *Config) error {
 	common.PrintSection("Running DTail Benchmarks")
 
@@ -94,20 +114,7 @@ func runBenchmarks(cfg *Config) error {
 	}
 
 	// Prepare benchmark command
-	args := []string{"test", "-bench=."}
-	if cfg.Quick {
-		args = append(args, "-bench=BenchmarkQuick")
-	}
-	if cfg.Memory {
-		args = append(args, "-benchmem")
-	}
-	if cfg.Iterations != "1x" {
-		args = append(args, fmt.Sprintf("-benchtime=%s", cfg.Iterations))
-	}
-	if cfg.Verbose {
-		args = append(args, "-v")
-	}
-	args = append(args, "./benchmarks")
+	args := goTestArgs(cfg.Quick, cfg.Memory, cfg.Verbose, cfg.Iterations)
 
 	// Run benchmarks
 	cmd := exec.Command("go", args...)
@@ -189,14 +196,7 @@ func createBaseline(cfg *Config) (retErr error) {
 	}
 
 	// Run benchmarks and capture output
-	args := []string{"test", "-bench=.", "-benchmem"}
-	if cfg.Quick {
-		args = append(args, "-bench=BenchmarkQuick")
-	}
-	if cfg.Iterations != "1x" && cfg.Iterations != "" {
-		args = append(args, fmt.Sprintf("-benchtime=%s", cfg.Iterations))
-	}
-	args = append(args, "./benchmarks")
+	args := goTestArgs(cfg.Quick, true, false, cfg.Iterations)
 
 	cmd := exec.Command("go", args...)
 	cmd.Stdout = io.MultiWriter(file, os.Stdout)
@@ -230,18 +230,13 @@ func compareWithBaseline(cfg *Config) error {
 
 	// Run current benchmarks
 	currentFile := filepath.Join(cfg.BaselineDir, "current.txt")
-	args := []string{"test", "-bench=.", "-benchmem"}
 
 	// Check if baseline is quick mode
 	baselineContent, err := os.ReadFile(cfg.BaselinePath)
 	if err != nil {
 		return fmt.Errorf("failed to read baseline: %w", err)
 	}
-	if isQuickBaseline(string(baselineContent)) {
-		args = append(args, "-bench=BenchmarkQuick")
-	}
-
-	args = append(args, "./benchmarks")
+	args := goTestArgs(isQuickBaseline(string(baselineContent)), true, false, cfg.Iterations)
 
 	cmd := exec.Command("go", args...)
 	output, err := cmd.CombinedOutput()

@@ -17,8 +17,19 @@ const (
 	ColorWhite  = "\033[0;37m"
 )
 
+// noColor turns the colors of PrintColored off.
+var noColor bool
+
+// DisableColor makes all further output of this package uncolored. Call it
+// before starting goroutines that print.
+func DisableColor() { noColor = true }
+
 // PrintColored prints colored text to stdout
 func PrintColored(color, format string, args ...any) {
+	if noColor {
+		fmt.Printf(format, args...)
+		return
+	}
 	fmt.Printf(color+format+ColorReset, args...)
 }
 

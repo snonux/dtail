@@ -151,7 +151,7 @@ Backticks make a word a literal field name:
 % dmap --files example.log --query 'select `count($foo)` group by `count($foo)`'
 ```
 
-This selects the field named `count($foo)` instead of counting `$foo`. In the same way you can use a field named like a clause keyword (`` `from` ``), like `by` (`` `by` ``) or like a number (`` `1` ``).
+This selects the field named `count($foo)` instead of counting `$foo`. In the same way you can use a field named like a clause keyword (`` `from` ``), like `by` (`` `by` ``) or like a number (`` `1` ``). The numeric operators (`==`, `<`, ...) are an exception: they read a number in backticks as that number.
 
 ## Tables and log formats
 
@@ -204,7 +204,8 @@ Each server sends its aggregates once per `interval`. The client reports about a
 * `order` and `rorder` take one field, which must also be in `select`. The direction word that matches the clause (`order ... desc`, `rorder ... asc`) changes nothing; the opposite one is rejected.
 * In `select` and `group by` every word is a field, so `select count(x) gro` selects a field named `gro`. Only a bare `by` is rejected there (`select count(x) gropu by x`), as it is almost certainly a typo.
 * `limit` must not be negative, and `interval` must be a non-negative number. Nothing may follow the `)` of an aggregation (`count(foo)bar`).
-* A where or set condition with a missing part is rejected.
+* A where or set condition with a missing part is rejected, and so are `set` and `group by` without a value, `where` without a condition in front of another clause, and an `and` with no condition after it. Only a `where` at the very end of the query is accepted as no condition.
+* When a query has several `order by` and `rorder by` clauses, the last one decides the field and the direction.
 
 ### Each select field only once
 

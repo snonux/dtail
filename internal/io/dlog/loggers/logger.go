@@ -74,6 +74,13 @@ type OutputHolder interface {
 	HoldOutput(take func(w io.Writer, p []byte) bool)
 }
 
+// OutputErrorReporter is implemented by terminal loggers that remember the
+// first error of writing their output, such as a full disk stdout is
+// redirected to. It is nil while everything was written.
+type OutputErrorReporter interface {
+	OutputError() error
+}
+
 // Rotator is implemented by loggers backed by rotatable resources.
 type Rotator interface {
 	Rotate()

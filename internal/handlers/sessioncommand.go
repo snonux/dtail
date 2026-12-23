@@ -317,8 +317,14 @@ func validateSessionOptions(raw string) error {
 		return nil
 	}
 
-	if _, _, err := config.DeserializeOptions(strings.Split(raw, ":")); err != nil {
+	options, _, err := config.DeserializeOptions(strings.Split(raw, ":"))
+	if err != nil {
 		return fmt.Errorf("invalid session spec")
+	}
+	// Dispatching the commands is too late for this one: a running workload
+	// has ended by then.
+	if _, err := contextWithTimeRange(context.Background(), options[config.TimeRangeOption]); err != nil {
+		return err
 	}
 
 	return nil

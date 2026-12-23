@@ -99,6 +99,11 @@ func (u *User) String() string {
 	return fmt.Sprintf("%s@%s", u.Name, u.remoteAddress)
 }
 
+// RemoteAddress returns the address the user connected from.
+func (u *User) RemoteAddress() string {
+	return u.remoteAddress
+}
+
 func (u *User) log() logging.Logger {
 	return logging.OrNop(u.logger)
 }

@@ -476,6 +476,9 @@ func (r *Reader) scanStdout(ctx context.Context, stdout io.Reader, filter *journ
 		default:
 		}
 
+		if isJournalctlNotice(scanner.Bytes()) {
+			continue
+		}
 		lineBuf := pool.BytesBuffer.Get().(*bytes.Buffer)
 		lineBuf.Write(scanner.Bytes())
 		if err := filter.Process(ctx, lineBuf); err != nil {
@@ -496,6 +499,29 @@ func (r *Reader) scanStdout(ctx context.Context, stdout io.Reader, filter *journ
 		return fmt.Errorf("scan journalctl stdout: %w", err)
 	}
 	return nil
+}
+
+// journalctlNotices start the lines that journalctl itself prints between and
+// instead of entries, such as "-- No entries --" and "-- Boot <id> --".
+// journalctl --quiet omits them, but also its hints on stderr about missing
+// permissions, which the client should see.
+var journalctlNotices = [][]byte{
+	[]byte("-- No entries --"), []byte("-- Boot "), []byte("-- Reboot --"),
+	[]byte("-- Logs begin at "), []byte("-- Journal begins at "),
+}
+
+// isJournalctlNotice reports whether line is no journal entry but a notice. An
+// entry starts with its time, and its continuation lines with blanks.
+func isJournalctlNotice(line []byte) bool {
+	if !bytes.HasPrefix(line, []byte("-- ")) || !bytes.HasSuffix(line, []byte(" --\n")) {
+		return false
+	}
+	for _, notice := range journalctlNotices {
+		if bytes.HasPrefix(line, notice) {
+			return true
+		}
+	}
+	return false
 }
 
 // scanJournalStderr emits journalctl's stderr lines as server messages until

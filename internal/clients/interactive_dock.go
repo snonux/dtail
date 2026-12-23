@@ -203,7 +203,7 @@ func (d *dock) freshScreen() {
 // layout sets the region for the panel's rows and draws panel, bar and
 // input. The caller holds mu.
 func (d *dock) layout() {
-	d.bottom = max(1, d.height-dockRows-len(d.panel.rows))
+	d.bottom = d.regionRows()
 	d.used = min(d.used, d.bottom)
 	d.write(fmt.Sprintf("\x1b[1;%dr", d.bottom))
 	var sb strings.Builder
@@ -217,14 +217,20 @@ func (d *dock) layout() {
 	d.draw(sb.String())
 }
 
+// regionRows is how many rows the panel leaves to the output.
+func (d *dock) regionRows() int {
+	return max(1, d.height-dockRows-len(d.panel.rows))
+}
+
 // redraw clears the region and draws the newest lines that fit. The caller
 // holds mu.
 func (d *dock) redraw() {
 	if !d.drawing {
 		return
 	}
-	first, rows := len(d.lines), 0
-	for first > 0 && rows+d.rowsOf(d.lines[first-1]) <= d.bottom {
+	// Not d.bottom, which is that of the size before a resize until layout.
+	first, rows, bottom := len(d.lines), 0, d.regionRows()
+	for first > 0 && rows+d.rowsOf(d.lines[first-1]) <= bottom {
 		first--
 		rows += d.rowsOf(d.lines[first])
 	}
@@ -332,9 +338,22 @@ func (d *dock) printLines(lines []string) {
 	d.write(sb.String())
 }
 
-// rowsOf returns how many rows line takes.
+// rowsOf returns how many rows line takes. A wide character that does not
+// fit into the last column goes to the next row as a whole.
 func (d *dock) rowsOf(line string) int {
-	return max(1, (textColumns(line)+d.width-1)/d.width)
+	if columns, plain := plainColumns(line); plain {
+		return max(1, (columns+d.width-1)/d.width)
+	}
+	rows, column := 1, 0
+	eachPart(line, func(string) {}, func(r rune) {
+		columns := displayWidth(string(r))
+		if column+columns > d.width {
+			rows++
+			column = 0
+		}
+		column += columns
+	})
+	return rows
 }
 
 // panelLimit is how many rows a panel may have: some are left to the output.

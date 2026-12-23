@@ -104,7 +104,7 @@ Again, `--files` can be left out:
 
 `--plain` prints the bare lines, without DTail's line prefix, and `--no-color` turns off terminal colors. Both work with `dtail`, `dcat`, `dgrep` and `dmap`.
 
-By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to stdout and also writes them to the daily file `~/log/YYYYMMDD.log`. The retrieved content goes to stdout only; `--log-payload` (config: `Client.LogPayload`) writes it to the log file too. `--logger stdout` logs to stdout only, `--logger file` logs everything to the file, content included (in serverless mode the content still goes to stdout), and `--logger none` writes no log. See [Client logs](client-connections.md#client-logs).
+By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to stdout and also writes them to the daily file `~/log/YYYYMMDD.log`. With `--plain` and stdout going to a file or a pipe, the diagnostics go to stderr instead of stdout. The retrieved content goes to stdout only; `--log-payload` (config: `Client.LogPayload`) writes it to the log file too. `--logger stdout` logs to stdout only, `--logger file` logs everything to the file, content included (in serverless mode the content still goes to stdout), and `--logger none` writes no log. See [Client logs](client-connections.md#client-logs).
 
 ## How to use `dgrep`
 

@@ -14,7 +14,6 @@ import (
 
 type journalSink interface {
 	Emit(context.Context, *bytes.Buffer, uint64, int, string) error
-	Full() bool
 }
 
 type processorSink struct {
@@ -35,16 +34,13 @@ func (s processorSink) Emit(_ context.Context, rawLine *bytes.Buffer, count uint
 	return s.processor.ProcessLine(rawLine, count, sourceID)
 }
 
-func (s processorSink) Full() bool {
-	return false
-}
-
 type journalFilter struct {
 	ltx      lcontext.LContext
 	sink     journalSink
 	re       regex.Regex
 	sourceID string
-	stats    journalStats
+	// lineCount is the number of the entry being processed.
+	lineCount uint64
 
 	before    []bufferedLine
 	after     int
@@ -71,7 +67,7 @@ func newJournalFilter(ltx lcontext.LContext, sink journalSink, re regex.Regex,
 }
 
 func (f *journalFilter) Process(ctx context.Context, rawLine *bytes.Buffer) error {
-	f.stats.updatePosition()
+	f.lineCount++
 	if !f.ltx.Has() {
 		return f.processWithoutContext(ctx, rawLine)
 	}
@@ -94,20 +90,11 @@ func (f *journalFilter) Close() {
 
 func (f *journalFilter) processWithoutContext(ctx context.Context, rawLine *bytes.Buffer) error {
 	if !f.matches(rawLine) {
-		f.stats.updateLineNotMatched()
-		f.stats.updateLineNotTransmitted()
 		pool.RecycleBytesBuffer(rawLine)
 		return nil
 	}
 
-	f.stats.updateLineMatched()
-	if f.sink.Full() {
-		f.stats.updateLineNotTransmitted()
-		pool.RecycleBytesBuffer(rawLine)
-		return nil
-	}
-	f.stats.updateLineTransmitted()
-	return f.sink.Emit(ctx, rawLine, f.stats.totalLineCount(), f.stats.transmittedPerc(), f.sourceID)
+	return f.sink.Emit(ctx, rawLine, f.lineCount, 100, f.sourceID)
 }
 
 func (f *journalFilter) processWithContext(ctx context.Context, rawLine *bytes.Buffer) error {
@@ -115,7 +102,6 @@ func (f *journalFilter) processWithContext(ctx context.Context, rawLine *bytes.B
 		return f.processContextMiss(ctx, rawLine)
 	}
 
-	f.stats.updateLineMatched()
 	if f.maxClosed {
 		pool.RecycleBytesBuffer(rawLine)
 		return errStopReading
@@ -125,8 +111,7 @@ func (f *journalFilter) processWithContext(ctx context.Context, rawLine *bytes.B
 		pool.RecycleBytesBuffer(rawLine)
 		return err
 	}
-	f.stats.updateLineTransmitted()
-	if err := f.sink.Emit(ctx, rawLine, f.stats.totalLineCount(), 100, f.sourceID); err != nil {
+	if err := f.sink.Emit(ctx, rawLine, f.lineCount, 100, f.sourceID); err != nil {
 		return err
 	}
 
@@ -146,15 +131,13 @@ func (f *journalFilter) processWithContext(ctx context.Context, rawLine *bytes.B
 }
 
 func (f *journalFilter) processContextMiss(ctx context.Context, rawLine *bytes.Buffer) error {
-	f.stats.updateLineNotMatched()
 	if f.maxClosed && f.after == 0 {
 		pool.RecycleBytesBuffer(rawLine)
 		return errStopReading
 	}
 	if f.after > 0 {
 		f.after--
-		f.stats.updateLineTransmitted()
-		err := f.sink.Emit(ctx, rawLine, f.stats.totalLineCount(), 100, f.sourceID)
+		err := f.sink.Emit(ctx, rawLine, f.lineCount, 100, f.sourceID)
 		if err == nil && f.maxClosed && f.after == 0 {
 			return errStopReading
 		}
@@ -162,11 +145,9 @@ func (f *journalFilter) processContextMiss(ctx context.Context, rawLine *bytes.B
 	}
 	if f.ltx.BeforeContext > 0 {
 		f.rememberBefore(rawLine)
-		f.stats.updateLineNotTransmitted()
 		return nil
 	}
 
-	f.stats.updateLineNotTransmitted()
 	pool.RecycleBytesBuffer(rawLine)
 	return nil
 }
@@ -179,13 +160,12 @@ func (f *journalFilter) rememberBefore(rawLine *bytes.Buffer) {
 	}
 	f.before = append(f.before, bufferedLine{
 		content: rawLine,
-		count:   f.stats.totalLineCount(),
+		count:   f.lineCount,
 	})
 }
 
 func (f *journalFilter) emitBefore(ctx context.Context) error {
 	for i, line := range f.before {
-		f.stats.updateLineTransmitted()
 		if err := f.sink.Emit(ctx, line.content, line.count, 100, f.sourceID); err != nil {
 			f.discardBeforeFrom(i + 1)
 			return err
@@ -200,61 +180,4 @@ func (f *journalFilter) discardBeforeFrom(index int) {
 		pool.RecycleBytesBuffer(line.content)
 	}
 	f.before = f.before[:0]
-}
-
-type journalStats struct {
-	pos           int
-	lineCount     uint64
-	matched       [100]bool
-	matchCount    uint64
-	transmitted   [100]bool
-	transmitCount int
-}
-
-func (s *journalStats) totalLineCount() uint64 {
-	return s.lineCount
-}
-
-func (s *journalStats) transmittedPerc() int {
-	return int(percentOf(float64(s.matchCount), float64(s.transmitCount)))
-}
-
-func (s *journalStats) updatePosition() {
-	s.pos = (s.pos + 1) % 100
-	s.lineCount++
-}
-
-func (s *journalStats) updateLineMatched() {
-	if !s.matched[s.pos] {
-		s.matchCount++
-		s.matched[s.pos] = true
-	}
-}
-
-func (s *journalStats) updateLineTransmitted() {
-	if !s.transmitted[s.pos] {
-		s.transmitCount++
-		s.transmitted[s.pos] = true
-	}
-}
-
-func (s *journalStats) updateLineNotMatched() {
-	if s.matched[s.pos] {
-		s.matchCount--
-		s.matched[s.pos] = false
-	}
-}
-
-func (s *journalStats) updateLineNotTransmitted() {
-	if s.transmitted[s.pos] {
-		s.transmitCount--
-		s.transmitted[s.pos] = false
-	}
-}
-
-func percentOf(total float64, value float64) float64 {
-	if total == 0 || total == value {
-		return 100
-	}
-	return value / (total / 100.0)
 }

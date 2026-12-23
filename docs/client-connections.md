@@ -83,6 +83,8 @@ Authentication failures, unknown or changed host keys and failed signatures of a
 
 Diagnostics are the client's own `INFO`, `WARN` and `ERROR` lines; the payload is the content retrieved from the servers. The daily file is `~/log/YYYYMMDD.log`. `--log-dir DIR` (or `Common.LogDir`) sets another directory, and `--log-level` sets the level. `Client.LogPayload` is the config file form of `--log-payload`. The flags win over `Common.Logger` and `Common.LogDir` in the config file.
 
+With `--plain`, and stdout going to a file or a pipe, the diagnostics that would go to stdout go to stderr instead, so the file holds only the retrieved lines.
+
 In serverless mode, the payload always goes straight to stdout, whatever the logger, even with `--logger none`.
 
 `dtailhealth` ignores `Common.Logger` and `Common.LogDir` and logs nowhere unless you pass `--logger`.

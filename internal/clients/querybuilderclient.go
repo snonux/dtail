@@ -144,7 +144,7 @@ func (c *QueryBuilderClient) Start(ctx context.Context, statsCh <-chan string) i
 	runArgs.QueryStr = built.query
 	builderArgs, _ := c.snapshotConnectionState()
 	runner, err := c.newRunner(runArgs, runHistory(c.seedHistory(), func(line string) bool {
-		_, parseErr := parseBuilderCommand(builderArgs, line)
+		_, parseErr := parseTerminalLine(builderArgs, line, parseBuilderCommand)
 		return parseErr == nil
 	}))
 	if err != nil {
@@ -171,7 +171,10 @@ func runHistory(builderLines []string, parses func(line string) bool) []string {
 			continue
 		}
 		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, ":") {
+		switch {
+		case strings.HasPrefix(trimmed, ":"), strings.HasPrefix(trimmed, "/"), trimmed == "?", trimmed == "q":
+			// A command, or the short form of one (expandControlLine).
+		default:
 			trimmed = queryCommand + " " + trimmed
 		}
 		history = append(history, trimmed)

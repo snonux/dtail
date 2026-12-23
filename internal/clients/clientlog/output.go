@@ -145,14 +145,6 @@ func Resume(logger logging.Logger) {
 	}
 }
 
-// TeePayloadToFile passes serverless direct-output bytes to the logger's
-// optional file-only payload sink.
-func TeePayloadToFile(logger logging.Logger, message string) {
-	if output, ok := logger.(payloadFileTeer); ok {
-		output.RawPayloadFileTee(message)
-	}
-}
-
 // TeePayloadBytesToFile passes borrowed bytes to the optional file-only sink.
 // A byte-capable sink consumes or copies them before returning; legacy sinks
 // receive an owned string. Loggers without either capability are skipped.

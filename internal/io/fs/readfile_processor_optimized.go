@@ -550,6 +550,11 @@ func (p *followLineProcessor) handleTruncation(fd *os.File, reader *bufio.Reader
 	if !errors.Is(truncateErr, errFileTruncated) {
 		return false, truncateErr
 	}
+	if CompressionFormat(p.file.FilePath()) != "" {
+		// The reader is wrapped around a decompressor in the middle of the
+		// old data: end the read, whose retry opens the file anew.
+		return false, truncateErr
+	}
 	if _, err := fd.Seek(0, io.SeekStart); err != nil {
 		return false, fmt.Errorf("rewind truncated file %s: %w", p.file.FilePath(), err)
 	}

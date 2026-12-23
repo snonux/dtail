@@ -98,6 +98,9 @@ func (t ValidatedReadTarget) Open() (*os.File, error) {
 	}
 	defer func() { _ = root.Close() }()
 
+	if err := t.validateParent(root); err != nil {
+		return nil, err
+	}
 	if err := t.validateEntry(root); err != nil {
 		return nil, err
 	}
@@ -121,6 +124,26 @@ func (t ValidatedReadTarget) Open() (*os.File, error) {
 	}
 
 	return fd, nil
+}
+
+// validateParent checks that root, opened by the path of the file's parent
+// directory, is the directory that path names without a symbolic link. The
+// readfiles rules were checked against the resolved path only once: a directory
+// replaced by a link since would lead a read that opens its file again, such
+// as a follow read after a rotation, out of what they allow.
+func (t ValidatedReadTarget) validateParent(root *os.Root) error {
+	opened, err := root.Stat(".")
+	if err != nil {
+		return fmt.Errorf("stat root for %s: %w", t.resolvedPath, err)
+	}
+	named, err := statWithoutSymlinks(t.rootedPath.rootDir)
+	if err != nil {
+		return fmt.Errorf("directory of %s changed: %w", t.resolvedPath, err)
+	}
+	if !os.SameFile(opened, named) {
+		return fmt.Errorf("directory of %s changed while it was opened", t.resolvedPath)
+	}
+	return nil
 }
 
 func (t ValidatedReadTarget) validateEntry(root *os.Root) error {
