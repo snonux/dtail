@@ -649,6 +649,15 @@ func (r *readCommand) executeReadLoop(ctx context.Context, ltx lcontext.LContext
 			}
 		}
 
+		if limited, ok := reader.(fs.MaxCountReader); ok && limited.MaxCountReached() {
+			// Reading again would print the first matches of the file, and
+			// ending the read could end the session, which the client then
+			// opens again to follow the file for further matches.
+			r.logger.Info(r.logContext, path, globID, "Reached the max count, reading no further")
+			<-ctx.Done()
+			return
+		}
+
 		if !ctxutil.Sleep(ctx, r.timings.readRetryInterval) {
 			return
 		}

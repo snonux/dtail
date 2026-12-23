@@ -26,9 +26,8 @@ func followSharedFunc(hub *readhub.Hub) func(context.Context, readhub.Session) e
 // of its file instead of a private one. Only follow reads of a validated,
 // uncompressed file in dserver share: a session that falls behind moves to a
 // private reader at the byte offset where its shared read stopped, which a
-// compressed file does not offer. A max-count limit keeps the read private:
-// when the limit is reached, a private follow read starts over from the
-// beginning of the file, which a shared read cannot do for one session.
+// compressed file does not offer. A max-count limit keeps the read private,
+// so that a session whose limit is reached stays idle (executeReadLoop).
 func (r *readCommand) shouldShareRead(ltx lcontext.LContext, target *fs.ValidatedReadTarget, path string) bool {
 	return r.followShared != nil &&
 		!r.serverless &&

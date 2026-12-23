@@ -36,7 +36,7 @@ Flags take one or two dashes (`-files` = `--files`). Check a deployed binary wit
 - Go `regexp` syntax. `--grep` wins over `--regex` when non-empty.
 - The default `.` matches non-empty lines; `.*` matches every line, empty ones included. `dgrep --regex ''` is invalid.
 - `--invert` prints non-matching lines (with `.` only empty lines remain).
-- `--before`/`--after` add context lines; `--max N` stops a file's read after N matching lines (per file and server, not fleet-wide).
+- `--before`/`--after` add context lines; `--max N` stops a file's read after N matching lines (per file and server, not fleet-wide). A `dtail` that reached it prints nothing more of that file and keeps running until it is ended (Ctrl-C, `--shutdownAfter`).
 
 ## Time bounds
 
