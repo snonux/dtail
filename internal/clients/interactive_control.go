@@ -507,6 +507,7 @@ func (c *baseClient) runInteractiveCommand(tty io.Writer, command interactiveCom
 		if reloadErr != nil {
 			return false, writeControlLine(tty, style.failure("reload failed: "+errorLines(reloadErr)))
 		}
+		clientlog.Flush(c.clientLogger())
 		return false, writeControlLine(tty, reloadAppliedMessage(style, command.spec.Query)+
 			outcome.message(style, c.profile.retry))
 	case "query":
@@ -1103,7 +1104,8 @@ func bindInteractiveGrepFlags(fs *flag.FlagSet, next *config.Args, current confi
 // the unchanged workload (in dgrep reading and printing the file again)
 // although the user most likely meant to clear the regex. In a query session
 // --invert (unless --invert=false) is rejected with errReloadQueryInvert, as
-// the query's table filter is never inverted (applyQueryRegex). Values not given
+// the query's table filter is never inverted (applyQueryRegex). A negative
+// number is rejected too. Values not given
 // on the line keep the current ones and are not checked, so e.g. a
 // serverless stdin session with no files can still reload other flags.
 func validateInteractiveReloadArgs(fs *flag.FlagSet, next config.Args) error {
@@ -1119,9 +1121,23 @@ func validateInteractiveReloadArgs(fs *flag.FlagSet, next config.Args) error {
 			err = errors.New("--grep '' is ignored; use --regex '' to clear the regex")
 		case f.Name == "invert" && isInteractiveQueryMode(next) && f.Value.String() == "true":
 			err = errReloadQueryInvert
+		case isNegativeInt(f.Value):
+			err = fmt.Errorf("--%s must not be negative, got %s", f.Name, f.Value)
 		}
 	})
 	return err
+}
+
+// isNegativeInt reports whether the value of a flag is a number below zero,
+// which none of the numeric :reload flags (--before, --after, --max,
+// --timeout) has a meaning for.
+func isNegativeInt(value flag.Value) bool {
+	getter, ok := value.(flag.Getter)
+	if !ok {
+		return false
+	}
+	number, ok := getter.Get().(int)
+	return ok && number < 0
 }
 
 // hasNonBlankFile reports whether a comma-separated --files value names at
@@ -1156,7 +1172,7 @@ func buildInteractiveSessionSpec(args config.Args) (config.Args, SessionSpec, er
 		return args, SessionSpec{}, err
 	}
 
-	spec := NewSessionSpec(normalizedArgs)
+	spec := interactiveSessionSpec(normalizedArgs, stdinIsPipe)
 	if _, commandErr := spec.Commands(); commandErr != nil {
 		return args, SessionSpec{}, commandErr
 	}

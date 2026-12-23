@@ -71,7 +71,7 @@ Other key files, `--user` and password-protected keys are covered in [Client Con
 ```console
 % dtail --servers serv-001.lan.example.org,serv-002.lan.example.org --files "/var/log/service/*.log"
 Encountered 2 unknown hosts: 'serv-001.lan.example.org:2222,serv-002.lan.example.org:2222'
-Do you want to trust these hosts?? (y=yes,a=all,n=no,d=details): y
+Do you want to trust these hosts? (y=yes,a=all,n=no,d=details): y
 CLIENT|workstation01|INFO|Added hosts to known hosts file|/home/user/.ssh/known_hosts
 REMOTE|serv-001|100|1|service.log|2025-09-23T22:25:01|INFO|Service started
 REMOTE|serv-002|100|1|service.log|2025-09-23T22:25:01|INFO|Service started

@@ -10,7 +10,10 @@ import (
 type clientProfile struct {
 	newHandler func(server string) handlers.Handler
 	retry      bool
-	commit     func(spec sessionspec.Spec, generation uint64) error
+	// dialOnce reports a server that can not be connected to at once,
+	// instead of trying it again from the connect backlog (dtailhealth).
+	dialOnce bool
+	commit   func(spec sessionspec.Spec, generation uint64) error
 	// switchWorkload is set for the client of interactive dtail, which can
 	// switch its running session between a tail read and a MapReduce query
 	// (see NewInteractiveTailClient, switchToQuery and switchToTail); its

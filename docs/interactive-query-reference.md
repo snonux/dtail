@@ -271,11 +271,11 @@ Which flags `:reload` accepts depends on the mode the client runs in:
 | `dcat` | only the flags every client has |
 | the `dmap` query builder | only `--files` |
 
-`--files` names the files to read, `--plain` and `--quiet` select the output mode, and `--timeout` is the maximum time `dserver` collects data before it disconnects.
+`--files` names the files to read, `--plain` and `--quiet` select the output mode (`--plain=false` and `--quiet=false` switch it off again), and `--timeout` is the maximum time `dserver` collects data before it disconnects.
 
 Flags you do not give keep their current value (`:show` prints them). A reload needs at least one flag. A rejected reload keeps the current workload running unchanged.
 
-A reload must leave the session something to do. `--files` needs at least one non-blank file: `--files ''`, `--files ' '` and `--files ,` are rejected. In `dmap` and in `dtail` running a query, a blank `--query` is rejected.
+A reload must leave the session something to do. `--files` needs at least one non-blank file: `--files ''`, `--files ' '` and `--files ,` are rejected. In `dmap` and in `dtail` running a query, a blank `--query` is rejected. A negative number for `--before`, `--after`, `--max` or `--timeout` is rejected too.
 
 In a query, `--invert` is rejected with a reason: a query selects the lines of its table itself, so its filter is never inverted. `--invert=false` is accepted and changes nothing. While `dtail` runs a query, `--grep`, `--regex`, `--before`, `--after` and `--max` are unknown to `:reload`; go back to following lines with `:tail` (or `:tail <regex>`) first.
 

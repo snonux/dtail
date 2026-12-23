@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mimecast/dtail/internal/clients"
+	"github.com/mimecast/dtail/internal/clients/clientlog"
 	"github.com/mimecast/dtail/internal/color/brush"
 	"github.com/mimecast/dtail/internal/config"
 	"github.com/mimecast/dtail/internal/io/dlog"
@@ -173,9 +174,7 @@ func (r *ClientRunner) RunClient(name string, build ClientBuilder) int {
 		},
 		interrupt:      signal.InterruptChWithCancel,
 		interruptPause: time.Second * time.Duration(config.InterruptTimeoutS),
-		logBuildError: func(name string, err error) {
-			dlog.Client.Error("Unable to create "+name+" client", err)
-		},
+		logBuildError:  logClientBuildError,
 		loggers: func() clients.LoggerDependencies {
 			return clients.NewLoggerDependencies(dlog.Client, dlog.Server, dlog.Common)
 		},
@@ -205,9 +204,7 @@ func (r *ClientRunner) RunClientWithBrush(name string, build BrushClientBuilder)
 		},
 		interrupt:      signal.InterruptChWithCancel,
 		interruptPause: time.Second * time.Duration(config.InterruptTimeoutS),
-		logBuildError: func(name string, err error) {
-			dlog.Client.Error("Unable to create "+name+" client", err)
-		},
+		logBuildError:  logClientBuildError,
 		loggers: func() clients.LoggerDependencies {
 			return clients.NewLoggerDependencies(dlog.Client, dlog.Server, dlog.Common)
 		},
@@ -282,6 +279,15 @@ func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (c
 		}
 	}
 	return runtimeCfg, 0, true
+}
+
+// logClientBuildError keeps the error in the client's log file only:
+// runConfiguredClient writes it to stderr, and the logger's terminal output
+// repeated it on stdout, in the client's data.
+func logClientBuildError(name string, err error) {
+	clientlog.Redirect(dlog.Client, io.Discard)
+	defer clientlog.Redirect(dlog.Client, nil)
+	dlog.Client.Error("Unable to create "+name+" client", err)
 }
 
 func (r *ClientRunner) newClientContext(name string,
