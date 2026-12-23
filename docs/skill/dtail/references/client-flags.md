@@ -49,7 +49,7 @@ Flags take one or two dashes (`-files` = `--files`). Check a deployed binary wit
 
 ## Positional arguments
 
-`dmap` and `dtail` take a positional query only when it contains `select `; every other positional argument (all of them for `dcat`/`dgrep`) is a file. An interactive `dtail` keeps `--before`, `--after` and `--max` for following lines and leaves them out of the query.
+`dmap` and `dtail` take a positional query only when it contains `select` followed by white space; every other positional argument (all of them for `dcat`/`dgrep`) is a file. An interactive `dtail` keeps `--before`, `--after` and `--max` for following lines and leaves them out of the query.
 
 ## Interactive defaults
 
