@@ -18,7 +18,27 @@ In the animation, an interactive `dtail` follows a log on six servers. `:reload`
 
 `dcat`, `dgrep` and `dmap` stay one-shot by default: interactive control would keep their session open after the workload finished, so they would no longer exit by themselves. Give them `--interactive-query` to make them interactive. The exception is `dmap` without a query, which opens the query builder on a terminal (next section). The scheduled and continuous MapReduce jobs of `dserver` never run interactively, whatever their arguments say (`NewMaprClient` turns it off for every job mode).
 
-When interactive control starts, the client prints:
+## The screen
+
+On a terminal, an interactive client keeps the bottom rows for itself, in every client and in the query builder of `dmap`:
+
+* The last row is the input. The output above it goes on while you type; only Enter on an empty line pauses it. A line longer than the row is shown around the cursor. While a command name is typed, the commands starting so are listed above with what they do.
+* The row above is the status bar: the state, the connected servers, the files, the filter or query, and the lines printed per second. The states are `LIVE` (`dtail`), `READY` (the other clients: the files are read once, and the session is open for the next command), `PAUSED`, `IDLE` (no files yet), `NEW QUERY` (the query builder) and `QUESTION` (unknown host keys). Short answers such as `changed` are shown at its right end for a few seconds.
+* Longer answers, listings, `:help`, `:fields` and `:show` open in a panel between output and bar. It closes with the next line entered (an empty one only closes it), with Esc, and by itself after some seconds if it holds just a message. A panel leaves at least three rows to the output; what does not fit is counted in its last row.
+
+An applied `:reload`, `:query`, `:tail` or `/regex` prints a line across the output with the time, the files and what is shown from there on. In `dgrep`, `dcat` and `dmap` it is printed when the change is sent, in `dtail` once every server has confirmed it.
+
+Output lines keep their colors. Other control sequences and characters in them, which could move the cursor out of the output, are dropped, and tabs become blanks. The scrollback of the terminal holds every line once. After Ctrl-Z and `fg`, and after the external editor, the newest lines are drawn again. When the client ends, the rows are cleared and the output stays.
+
+The question about unknown host keys is asked in the panel, and the keys printed for `d` go to the output, where they are complete.
+
+The display without these rows, described below as the *plain display*, is used when:
+
+* `--plain` is given, or `"StatusBarDisable": true` is set in the `Client` section of the config file,
+* stdout is not the control terminal (a redirection or a pipe), or the terminal does not tell its size,
+* the terminal is smaller than 40 columns or 10 rows, or `TERM` is empty or `dumb`.
+
+The commands and keys are the same in both. In the plain display the client prints when interactive control starts:
 
 ```
 Interactive query control enabled. Press Enter to pause the output. Type :help
@@ -32,7 +52,7 @@ Without the line editor (the control TTY is not a terminal) the "(Tab completes)
 
 ![dmap-query-builder](images/dmap-query-builder.gif "The dmap query builder")
 
-Outside a terminal, `dmap --servers app01 --files /var/log/app.log` without a query fails with `no mapreduce query specified`. When stdin and stdout are a terminal and the control TTY can be opened (the same rule as for `dtail`), it opens a query builder instead:
+Outside a terminal, `dmap --servers app01 --files /var/log/app.log` without a query fails with `no mapreduce query specified`. When stdin and stdout are a terminal and the control TTY can be opened (the same rule as for `dtail`), it opens a query builder instead. The input row then says what a query looks like, and in the plain display the builder prints:
 
 ```
 No query given: build one and press Enter to run it. Tab guides through the
@@ -49,7 +69,7 @@ The builder probes the files as an interactive `dtail` does: once at the start, 
 
 Enter runs the query as `dmap --query` would: the servers read the files, `dmap` prints the result table (or writes the outfile) and exits with its usual exit status. A query that does not parse is answered with the parse error (`query builder: invalid query: ...`), and the builder stays open.
 
-Every line has the prompt `query> `. The builder shows no typing hint and prints no periodic connection statistics.
+In the plain display every line has the prompt `query> `. The builder shows no typing hint and prints no periodic connection statistics.
 
 ### Commands in the builder
 
@@ -109,11 +129,11 @@ Runs a MapReduce query. In `dtail` the session switches from following lines to 
 
 ### `:show`
 
-Prints the current state: `mode`, `workload` (`query` while a query runs, otherwise the mode), `files`, `query`, `regex`, `invert`, `options`, `timeout`, the number of servers (`servers`) and how many of them have an active session (`sessions`, the ones a `:reload` updates).
+Prints the current state: `mode`, `workload` (`query` while a query runs, otherwise the mode), `files`, `query`, `regex`, `invert`, `options`, `timeout`, the number of servers (`servers`) and how many of them have an active session (`sessions`, the ones a `:reload` updates). These names are printed in the plain display; the panel shows the same settings in words.
 
 ### `:help`
 
-Prints the commands, the short forms, the keys and examples of changing the workload for the client's mode: the grep filter for `dtail` and `dgrep` (`--grep`, `--regex`, `--before`/`--after`, `--invert`, `--files`), the MapReduce query for `dmap` and for `dtail` while it runs a query, the files for `dcat`, and `:query` and `:tail` examples where the mode has them. Every example is a valid line in that mode. The output stays paused after `:help` (see [Pausing the output](#pausing-the-output)).
+Prints the commands, the short forms, the keys and examples of changing the workload for the client's mode: the grep filter for `dtail` and `dgrep` (`--grep`, `--regex`, `--before`/`--after`, `--invert`, `--files`), the MapReduce query for `dmap` and for `dtail` while it runs a query, the files for `dcat`, and `:query` and `:tail` examples where the mode has them. Every example is a valid line in that mode. In the panel it is a table of keys and commands. In the plain display the output stays paused after `:help` (see [Pausing the output](#pausing-the-output)).
 
 ### `:fields [table]`
 
@@ -125,7 +145,7 @@ With a table name (any case, as in a query's `from` clause), only that table is 
 
 A session that reads no files can never get field data. That is a session started without `--files` or a path, and also a serverless session whose stdin is a terminal. There `:fields` answers `the session reads no files: :reload --files PATH (Tab lists remote paths)` (local paths in serverless mode), and the same line follows the start banner.
 
-The output stays paused after `:fields`, as after `:help`.
+In the plain display the output stays paused after `:fields`, as after `:help`.
 
 ### `:probe`
 
@@ -148,7 +168,17 @@ When the control TTY is a terminal, control lines are edited in a small line edi
 | Ctrl-A, Ctrl-E, Ctrl-U, Ctrl-W, Ctrl-K, Left, Right | The usual editing keys. |
 | Ctrl-D | On an empty line, ends the input like closing the terminal. |
 | Alt-E, Alt-V | Edit the line in an external editor. |
-| Enter | Runs the line. On an empty line, pauses or resumes the output. |
+| Enter | Runs the line. On an empty line, pauses or resumes the output, or closes an open panel. |
+
+With the [status bar](#the-screen) these keys work too:
+
+| Key | Effect |
+| --- | --- |
+| Ctrl-C | Clears the line. On an empty line it does what it does everywhere: statistics, and the end when pressed twice. |
+| Esc | Closes the panel. In vi mode it also switches to normal mode. |
+| Ctrl-L | Draws the screen again. |
+| Ctrl-S, Ctrl-Q | Pause and resume the output, as Enter on an empty line. |
+| Ctrl-Z | Stops the client; `fg` continues it and draws the screen again. |
 
 Tab always completes, so you cannot type a literal tab into a value; use `\t` in a regex instead.
 
@@ -224,11 +254,13 @@ Enter runs the line in either mode. Keys that the editor itself handles work in 
 
 ### The prompt
 
-With the line editor, a line started while the output is paused shows the prompt `dtail> `: after an explicit pause, and when `:help` or `:fields` kept the output paused. A line started while the output runs has no prompt, as streaming lines and a prompt would overwrite each other. The prompt of a line does not change while you type it, so a pause for typing, which starts with the line's first key, shows the hint line instead. With colors, the prompt is painted unless the terminal is narrower than the painted prompt has characters, escape sequences included (25 with the default theme). The line editor would then count the cursor one column off, so such a terminal shows the prompt without color.
+With the [status bar](#the-screen) the input row always starts with `> `. In the plain display with the line editor, a line started while the output is paused shows the prompt `dtail> `: after an explicit pause, and when `:help` or `:fields` kept the output paused. A line started while the output runs has no prompt, as streaming lines and a prompt would overwrite each other. The prompt of a line does not change while you type it, so a pause for typing, which starts with the line's first key, shows the hint line instead. With colors, the prompt is painted unless the terminal is narrower than the painted prompt has characters, escape sequences included (25 with the default theme). The line editor would then count the cursor one column off, so such a terminal shows the prompt without color.
 
 ## Pausing the output
 
 Press Enter on an empty line to pause the output, so that you can type a command without log lines scrolling over it. The client prints `output paused, press Enter to resume or type a command` and the help text. Press Enter on an empty line again to resume; nothing else has to be typed.
+
+With the [status bar](#the-screen) the bar shows `PAUSED`, typing does not pause the output, and neither do `:help` and `:fields`, as their answers are in the panel. The next three paragraphs are about the plain display.
 
 With the line editor, typing pauses the output by itself: the first key that puts text on the line, Tab, or recalling a line with Up/Down pauses it, and entering the line resumes it silently after its answer. A hint line says so: `(output paused while you type: Tab completes, :help shows commands and examples, Enter runs the line)`. Keys that change nothing (PageUp, function keys, unbound Ctrl keys) do not pause.
 

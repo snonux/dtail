@@ -207,6 +207,11 @@ type interactiveEditor struct {
 	// builder is set in the query builder of dmap (isQueryBuilder): every
 	// line has builderPrompt and typing shows no hint.
 	builder bool
+	// dock is the status bar, input row and panel at the bottom of the
+	// terminal (interactive_dock.go), nil without them; dockStatus is what
+	// its bar shows.
+	dock       *dock
+	dockStatus func() dockStatus
 	// keys is the reader the Terminal gets its input from (editInput).
 	keys *editInput
 	// itemBlank is the blank the last Tab inserted after a finished query
@@ -241,9 +246,13 @@ func (c *baseClient) newInteractiveEditor(tty *os.File, pause *interactivePause,
 	args, _ := c.snapshotConnectionState()
 	keys := &editInput{r: tty, viEscape: vi, joinPaste: isQueryBuilder(args)}
 	input := editorTTY{Reader: keys, Writer: tty}
-	editor := &interactiveEditor{terminal: term.NewTerminal(input, ""), screen: newEditorScreen(tty),
+	editor := &interactiveEditor{screen: newEditorScreen(tty),
 		style: c.interactiveStyle(), pause: pause, mode: mode, setForceExitHook: deps.setForceExitHook,
-		prompting: prompting, builder: isQueryBuilder(args)}
+		prompting: prompting, builder: isQueryBuilder(args), keys: keys}
+	if width, height, ok := c.wantsDock(tty, ttyFd, deps); ok {
+		input.Writer = c.addDock(editor, tty, keys, width, height)
+	}
+	editor.terminal = term.NewTerminal(input, "")
 	editor.runEditor = func(path string) error {
 		return runEditorOnTTY(tty.Name(), externalEditorCommand(deps.getenv), path)
 	}
@@ -251,7 +260,6 @@ func (c *baseClient) newInteractiveEditor(tty *os.File, pause *interactivePause,
 	// Pasted text does not reach the key callback: it pauses the output
 	// here, before the Terminal puts it on the line (editInput.onPaste).
 	keys.onPaste = func() { editor.startTyping(pause) }
-	editor.keys = keys
 	editor.watchTerminal(ttyFd, deps.watchSignals)
 	editor.setPasteMode(true)
 	// A forced exit (a second Ctrl-C while the shutdown hangs) calls
@@ -292,6 +300,14 @@ func (e *interactiveEditor) watchTerminal(ttyFd int, watch func(onContinue, onRe
 			return
 		}
 		if width, height, err := term.GetSize(ttyFd); err == nil && width > 0 && height > 0 {
+			if e.dock != nil {
+				_ = e.terminal.SetSize(dockEditorWidth, height)
+				e.dock.resize(width, height)
+				columns, rows := e.dock.panelSize()
+				e.screen.setWidth(columns)
+				e.screen.setHeight(rows)
+				return
+			}
 			_ = e.terminal.SetSize(width, height)
 			e.screen.setWidth(width)
 			e.screen.setHeight(height)
@@ -303,6 +319,10 @@ func (e *interactiveEditor) watchTerminal(ttyFd int, watch func(onContinue, onRe
 	// mode and bracketed paste again (not while the external editor owns
 	// the terminal). A resized window changes where lines wrap.
 	e.stop = watch(func() {
+		if e.dock != nil {
+			e.continueJob()
+			return
+		}
 		e.editMu.Lock()
 		defer e.editMu.Unlock()
 		if !e.editing && !e.closed {
@@ -395,6 +415,10 @@ func (c *baseClient) editorKey(e *interactiveEditor, pause *interactivePause,
 	// safe: Write clears the line, prints the listing (header, heading,
 	// candidate groups wrapped to the terminal width, hint) and redraws it.
 	listing := e.style.listing(result, e.screen.columns())
+	if e.dock != nil {
+		e.dock.show(listing, 0)
+		return result.line, result.pos, true
+	}
 	if listing != "" {
 		_, _ = e.terminal.Write([]byte(listing + "\n"))
 	}
@@ -435,6 +459,9 @@ func (e *interactiveEditor) answering() bool {
 // goroutine, which owns the pause state. The query builder of dmap always
 // shows builderPrompt: nothing streams there.
 func (e *interactiveEditor) setPrompt() {
+	if e.dock != nil {
+		return
+	}
 	prompt := e.style.editorPrompt(e.pause != nil && e.pause.paused, e.screen.columns())
 	if e.builder {
 		prompt = e.style.fittingPrompt(builderPrompt, e.screen.columns())
@@ -463,11 +490,32 @@ func (e *interactiveEditor) ReadLine() (string, error) {
 	if e.vi != nil {
 		e.vi.reset()
 	}
-	line, err := e.readPastedOrTyped()
+	line, err := e.readLine()
 	if err == nil && utf8.RuneCountInString(line) >= editorMaxLine {
 		return "", errControlLineTooLong
 	}
 	return line, err
+}
+
+// readLine reads the next line. With a dock the line's end closes the panel,
+// and an empty line that closed one is not passed on: it would also pause
+// the output. The keys of dockKeys are dtail's only while it reads.
+func (e *interactiveEditor) readLine() (string, error) {
+	if e.dock == nil {
+		return e.readPastedOrTyped()
+	}
+	e.refreshDock()
+	e.passKeys(true)
+	defer e.passKeys(false)
+	for {
+		line, err := e.readPastedOrTyped()
+		if err != nil {
+			return line, err
+		}
+		if closed := e.dock.closePanel(); !closed || e.answering() || strings.TrimSpace(line) != "" {
+			return line, nil
+		}
+	}
 }
 
 // readPastedOrTyped reads the next line from the Terminal. A pasted line
@@ -490,6 +538,9 @@ func (e *interactiveEditor) readPastedOrTyped() (string, error) {
 }
 
 func (e *interactiveEditor) Writer() io.Writer {
+	if e.dock != nil {
+		return dockAnswers{d: e.dock, styled: e.style}
+	}
 	return editorWriter{Writer: editorOutput{editor: e}, styled: e.style, screen: e.screen}
 }
 
@@ -581,6 +632,9 @@ func (e *interactiveEditor) restoreForForcedExit() {
 	// '\033[?2004l'" switches it off.
 	vi := e.vi != nil
 	go func() {
+		if e.dock != nil {
+			_, _ = io.WriteString(e.screen.out, e.dock.resetSequence())
+		}
 		e.setPasteMode(false)
 		if vi {
 			_, _ = e.screen.out.Write([]byte(viCursorDefault))

@@ -338,6 +338,11 @@ func (c *baseClient) editExternally(e *interactiveEditor, pause *interactivePaus
 	if e.answering() {
 		return line, pos, true
 	}
+	if pause.docked && !pause.paused {
+		// The editor has the whole screen: the output waits for its end.
+		pause.pause()
+		defer pause.resume()
+	}
 	e.startTyping(pause)
 	edited, err := e.runExternalEditor(line)
 	if e.vi != nil {
@@ -348,7 +353,7 @@ func (c *baseClient) editExternally(e *interactiveEditor, pause *interactivePaus
 	}
 	e.redrawLine()
 	if err != nil {
-		_, _ = e.terminal.Write([]byte(e.style.hint("editor: "+err.Error()) + "\n"))
+		_ = writeControlLine(e.Writer(), e.style.hint("editor: "+err.Error()))
 		return line, pos, true
 	}
 	return edited, len(edited), true
@@ -399,6 +404,9 @@ func (e *interactiveEditor) startEditing() error {
 	if err := e.mode.restore(); err != nil {
 		return err
 	}
+	if e.dock != nil {
+		e.dock.suspend()
+	}
 	e.setPasteMode(false)
 	e.editing = true
 	return nil
@@ -414,6 +422,9 @@ func (e *interactiveEditor) endEditing() {
 	if !closed {
 		_ = e.mode.reapply()
 		e.setPasteMode(true)
+		if e.dock != nil {
+			e.dock.resume()
+		}
 	}
 	e.editMu.Unlock()
 	if !closed && e.resize != nil {

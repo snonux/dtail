@@ -168,6 +168,10 @@ type ClientConfig struct {
 	// EditModeEmacs (the default; also when empty) or EditModeVi, a vi
 	// insert/normal mode on top. --edit-mode overrides it.
 	EditMode string `json:",omitempty"`
+	// StatusBarDisable keeps the interactive clients and dmap's query
+	// builder from drawing the status bar and input row at the bottom of
+	// the terminal; --plain does too.
+	StatusBarDisable bool `json:",omitempty"`
 }
 
 // The editing modes of the interactive line editor (ClientConfig.EditMode).

@@ -14,6 +14,23 @@ In interactive mode a client keeps its SSH sessions open and reads commands from
 
 Pipes, redirections, cron and scripts are never interactive unless you give `--interactive-query` (or `--control json`, see [Control channel for programs and agents](./agent-control.md)). Details: [reference, "Default"](./interactive-query-reference.md#default-on-for-dtail-in-a-terminal).
 
+## The screen
+
+The two rows at the bottom of the terminal are always there, in every client and in the query builder. The output scrolls above them and goes on while you type:
+
+```
+REMOTE|web01|100|1840|app.log|WARN|20261223-084531|timeout talking to db after 976ms
+REMOTE|web03|100|1922|app.log|WARN|20261223-084532|timeout talking to db after 954ms
+ LIVE  6 of 6 servers │ /var/log/app.log │ /WARN/ │ 2 lines/s       Enter pauses  Tab completes  ? helps
+> /regex filters, : lists the commands
+```
+
+* The **status bar** says what the session does: `LIVE` (following), `READY` (the files are read, the session is open), `PAUSED`, `IDLE` (no files yet) or `NEW QUERY` (the builder), the servers that are connected, the files, and the filter or query.
+* The **input row** below it is where you type. Type `:` to see the commands with what they do.
+* Answers, listings and help open in a **panel** above the bar. The next line you enter, or Esc, closes it.
+
+After a filter or query was changed, a line in the output shows where the new one starts. `--plain`, small terminals (below 40 columns or 10 rows) and `"StatusBarDisable": true` in the `Client` section of the config file keep the display without these rows. Details: [reference, "The screen"](./interactive-query-reference.md#the-screen).
+
 ## Commands
 
 | Command | What it does |
@@ -37,10 +54,13 @@ If a command is rejected (an unknown flag, a query that does not parse), the run
 
 | Key | What it does |
 | --- | --- |
-| Enter on an empty line | Pauses the output, and resumes it on the next empty line. Typing also pauses the output until you enter the line. |
+| Enter on an empty line | Pauses the output, and resumes it on the next empty line. |
 | Tab | Completes commands, flags, remote file paths inside `--files`, and queries. In a query it guides you through `from`, the table, `select`, `where`, `group by`, `order by` and `limit`, with the tables and fields of your logs. |
 | Up, Down | Recall earlier lines. |
 | Alt-E | Opens the line in your editor (`$VISUAL`, else `$EDITOR`). |
+| Ctrl-C | Clears the line. On an empty line it prints statistics, pressed twice it ends the session. |
+| Esc | Closes the panel. |
+| Ctrl-L | Draws the screen again. |
 
 `--edit-mode vi` adds vi keys. Details: [line editing and completion](./interactive-query-reference.md#line-editing-and-completion), [pausing](./interactive-query-reference.md#pausing-the-output), [colors](./interactive-query-reference.md#colors).
 
@@ -86,10 +106,11 @@ If you start `dmap` without a query on a terminal, it opens a query builder inst
 
 ```console
 % dmap --servers app01 --files /var/log/app.log
-No query given: build one and press Enter to run it. Tab guides through the
-query, :fields lists the tables and fields found, :help helps, :quit leaves
-without running.
-query>
+```
+
+```
+ NEW QUERY  1 server │ /var/log/app.log                               Tab guides  Enter runs  ? helps
+> from TABLE select FIELD, count(*) group by FIELD    (Tab says what comes next)
 ```
 
 The line you type is the query. Tab guides you through it, and `:fields` lists what the files hold. Enter runs the query, and `dmap` exits with the result, as with `dmap --query`. `:quit` leaves without running anything. With `--no-interactive`, a missing query stays an error. Details: [reference, "The dmap query builder"](./interactive-query-reference.md#the-dmap-query-builder).
