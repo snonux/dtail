@@ -737,7 +737,7 @@ func (r *readCommand) makeGlobID(ctx context.Context, path, glob string) string 
 	pathParts := strings.Split(path, "/")
 
 	for i, globPart := range strings.Split(glob, "/") {
-		if strings.Contains(globPart, "*") {
+		if strings.ContainsAny(globPart, "*?[") {
 			idParts = append(idParts, pathParts[i])
 		}
 	}
