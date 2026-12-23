@@ -202,7 +202,7 @@ func newRegex(regexStr string, flags []Flag) (Regex, error) {
 // matchRegexp reports whether b matches a pattern that is not a literal. Both
 // matchers give the same answer; the line matcher declines the patterns for
 // which it is not the faster one.
-func (r Regex) matchRegexp(b []byte) bool {
+func (r *Regex) matchRegexp(b []byte) bool {
 	if r.lines != nil {
 		if matched, ok := r.lines.Match(b); ok {
 			return matched
@@ -211,8 +211,9 @@ func (r Regex) matchRegexp(b []byte) bool {
 	return r.re.Match(b)
 }
 
-// Match a byte string.
-func (r Regex) Match(b []byte) bool {
+// Match a byte string. It is called for every line, so it takes a pointer:
+// copying the Regex costs a noticeable part of a plain substring search.
+func (r *Regex) Match(b []byte) bool {
 	if len(r.flags) == 0 {
 		return true
 	}
