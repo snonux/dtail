@@ -230,6 +230,10 @@ func (s *sessionCommandState) update(parentCtx context.Context, handler *ServerH
 	if err != nil {
 		return 0, 0, err
 	}
+	options, _, err := config.DeserializeOptions([]string{spec.Options})
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid session spec")
+	}
 	ctx, err := handler.prepareSessionMapCommand(
 		sessionCommandContext(handler.commandRootCtx, parentCtx), commands)
 	if err != nil {
@@ -260,6 +264,7 @@ func (s *sessionCommandState) update(parentCtx context.Context, handler *ServerH
 	if oldCancel != nil {
 		oldCancel()
 	}
+	handler.replaceOptions(options)
 	if err := s.dispatch(ctx, handler, commands, generation, cancel); err != nil {
 		return 0, 0, err
 	}

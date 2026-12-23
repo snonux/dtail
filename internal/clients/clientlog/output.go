@@ -119,6 +119,18 @@ func Hold(logger logging.Logger, take func(io.Writer, []byte) bool) {
 	}
 }
 
+type flusher interface {
+	Flush()
+}
+
+// Flush writes out what the logger still buffers, so that what is written to
+// the terminal next comes after everything logged before.
+func Flush(logger logging.Logger) {
+	if output, ok := logger.(flusher); ok {
+		output.Flush()
+	}
+}
+
 // Pause yields an interactive terminal owned by the logger.
 func Pause(logger logging.Logger) {
 	if output, ok := logger.(pauser); ok {

@@ -307,8 +307,20 @@ func (e *interactiveEditor) watchTerminal(ttyFd int, watch func(onContinue, onRe
 		if !e.editing && !e.closed {
 			_ = e.mode.reapply()
 			e.setPasteMode(true)
+			e.redrawAfterStop()
 		}
 	}, e.resize)
+}
+
+// redrawAfterStop draws the line being edited again, below what the shell wrote
+// while dtail was stopped: after fg the line was still there, but only what
+// was typed from then on was visible. An empty line without a prompt draws
+// nothing, and a job continued in the background leaves the shell's
+// terminal alone.
+func (e *interactiveEditor) redrawAfterStop() {
+	if e.terminal != nil && e.mode.foreground() {
+		_, _ = e.terminal.Write(nil)
+	}
 }
 
 // bindKeys gives the Terminal its history, its key callback (editorKey)

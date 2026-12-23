@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mimecast/dtail/internal/clients/clientlog"
 	"github.com/mimecast/dtail/internal/config"
 	"github.com/mimecast/dtail/internal/omode"
 )
@@ -84,6 +85,18 @@ func parseQueryCommand(current config.Args, line string) (interactiveCommand, er
 	return interactiveCommand{kind: "query", value: query}, nil
 }
 
+// invalidQueryError says once that a query is invalid, and why: the
+// parser's errors already start so, behind a note on where it failed.
+type invalidQueryError struct{ err error }
+
+func (e invalidQueryError) Error() string {
+	const prefix = "invalid query: "
+	reason := strings.TrimPrefix(e.err.Error(), "failed to parse query tokens: ")
+	return prefix + strings.TrimPrefix(reason, prefix)
+}
+
+func (e invalidQueryError) Unwrap() error { return e.err }
+
 // checkQuerySpec builds the session spec a switch to query would send
 // (buildInteractiveSessionSpec: the query parsed without a logger, its
 // table's regex, the read commands), as switchToQuery and applyQueryCommand
@@ -93,7 +106,7 @@ func checkQuerySpec(current config.Args, query string) error {
 	next.QueryStr = query
 	clearTailFilter(&next)
 	if _, _, err := buildInteractiveSessionSpec(next); err != nil {
-		return fmt.Errorf("invalid query: %w", err)
+		return invalidQueryError{err}
 	}
 	return nil
 }
@@ -133,6 +146,7 @@ func (c *baseClient) runQueryCommand(tty io.Writer, query string) error {
 	if err != nil {
 		return writeControlLine(tty, style.failure("query failed: "+errorLines(err)))
 	}
+	clientlog.Flush(c.clientLogger())
 	return writeControlLine(tty, style.success("query applied")+"\n"+style.hint("query: ")+
 		style.query(query)+outcome.message(style, c.profile.retry))
 }
@@ -150,7 +164,7 @@ func (c *baseClient) applyQueryCommand(query string) (reloadOutcome, error) {
 	current.QueryStr = query
 	next, spec, err := buildInteractiveSessionSpec(current)
 	if err != nil {
-		return reloadOutcome{}, fmt.Errorf("invalid query: %w", err)
+		return reloadOutcome{}, invalidQueryError{err}
 	}
 	return c.applyInteractiveReload(next, spec)
 }
@@ -164,6 +178,9 @@ func (c *baseClient) runTailCommand(tty io.Writer, pattern string) error {
 	if err != nil {
 		return writeControlLine(tty, style.failure("tail failed: "+errorLines(err)))
 	}
+	// Lines of the old filter that arrived before the servers switched may
+	// still be buffered: without the flush they came out below the message.
+	clientlog.Flush(c.clientLogger())
 	args, _ := c.snapshotConnectionState()
 	message := style.success("following lines") + "\n" + style.hint("regex: ") + strconv.Quote(args.RegexStr)
 	if args.RegexInvert {
