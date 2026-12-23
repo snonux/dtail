@@ -2,7 +2,7 @@
 
 Agent notes, indexed in [AGENTS.md](../../AGENTS.md). Update this file with the code it describes.
 
-Reads of whole files without local context (`dgrep`, `dmap`, `dcat`) search blocks of many lines at once with `regex.LineSearch` (`internal/regex/linesearch.go`). Follow reads, `--before`/`--after`/`--max` and `journal:` targets filter line by line with `regex.Regex.Match` (`internal/regex/regex.go`). Both select the same lines and pick one of three ways, in this order:
+Reads of whole files (`dgrep`, `dmap`, `dcat`) search blocks of many lines at once with `regex.LineSearch` (`internal/regex/linesearch.go`). Follow reads and `journal:` targets filter line by line with `regex.Regex.Match` (`internal/regex/regex.go`). Both select the same lines and pick one of three ways, in this order:
 
 1. A pattern equivalent to a plain substring uses `bytes.Contains`, or `bytes.Index` over the block (`literalPattern`). A literal with a newline never matches a line, so it goes line by line instead of finding text across lines.
 2. Every other pattern uses `linematch.Program` (`internal/regex/linematch`), a lazily built DFA in pure Go.
@@ -21,7 +21,7 @@ Reads of whole files without local context (`dgrep`, `dmap`, `dcat`) search bloc
 - While characters keep the automaton in one state, the matcher only looks for the one that leaves it (`worthSkipping`): the lookups do not wait for each other, which makes long stays 2-3 times faster. Short stays cost more than they save, so it pauses after them. Measure text with short stays too (random letters and digits) when changing this.
 - Bytes of longer characters have the column `multiByte`, which is never filled in, so that the inner loop needs no test for them.
 
-**Block reads:** `lineBlockReader` (`internal/io/fs/lineblock.go`) reads blocks of whole lines of up to 256 KiB, or longer for a longer line, but never more than a line of `MaxLineLength` and its newline, so that no line in a block needs a length check. It passes on whatever one read returned, so lines of a pipe are not held back. `filteringProcessor.processBlock` numbers the lines by counting newlines between the selected ones, and checks for cancellation at every selected line. Longer lines, which are cut, and a last line without a newline take `processLine`.
+**Block reads:** `lineBlockReader` (`internal/io/fs/lineblock.go`) reads blocks of whole lines of up to 256 KiB, or longer for a longer line, but never more than a line of `MaxLineLength` and its newline, so that no line in a block needs a length check. It passes on whatever one read returned, so lines of a pipe are not held back. `filteringProcessor.processBlock` numbers the lines by counting newlines between the selected ones, and checks for cancellation at every selected line. With `--before`, `--after` or `--max`, `processBlockWithContext` handles only the matching lines, the lines after them and the last `--before` lines in front of a match or the end of the block; those are the only ones copied. Longer lines, which are cut, and a last line without a newline take `processLine`.
 
 **Bounds:** a matcher holds up to about 256 KiB of transitions and 256 KiB of state sets (`defaultLimits`). A full cache is emptied and its memory reused, so matching with a warm matcher does not allocate. A cache that filled after fewer than 10 characters per state means that the pattern thrashes: the program then declines for good and `regexp` takes over. `Compile` returns `ErrUnsupported` for programs of more than 4096 instructions, 256 classes, or too costly class derivation.
 

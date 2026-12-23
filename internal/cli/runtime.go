@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mimecast/dtail/internal/color/brush"
@@ -12,6 +13,11 @@ import (
 	"github.com/mimecast/dtail/internal/profiling"
 	"github.com/mimecast/dtail/internal/source"
 )
+
+// interruptedStopWait is how long Stop waits for the last output of a client
+// that a signal ended. It must end well before the forced exit
+// (signal.InterruptChWithCancel, 5 s after the signal).
+const interruptedStopWait = 2 * time.Second
 
 // ClientRuntime owns common client command runtime components.
 type ClientRuntime struct {
@@ -22,6 +28,8 @@ type ClientRuntime struct {
 	pprofServer    *PProfServer
 	profiler       clientProfiler
 	profileEnabled bool
+	// interrupted is set once Cancel ended the client's work early.
+	interrupted atomic.Bool
 }
 
 // NewClientRuntime starts logging and profiling for a client command.
@@ -97,8 +105,9 @@ func (r *ClientRuntime) Context() context.Context {
 	return r.ctx
 }
 
-// Cancel cancels the runtime context.
+// Cancel cancels the runtime context because a signal ends the client early.
 func (r *ClientRuntime) Cancel() {
+	r.interrupted.Store(true)
 	r.cancel()
 }
 
@@ -135,7 +144,10 @@ func (r *ClientRuntime) LogShutdownMetrics() {
 	}
 }
 
-// Stop stops profiling and logging runtime goroutines.
+// Stop stops profiling and logging runtime goroutines. It waits until all
+// output is written, however slowly it is read. After Cancel it gives up
+// after interruptedStopWait: the reader of a pipe may have stopped reading
+// without closing it, which would block the last write forever.
 func (r *ClientRuntime) Stop() {
 	r.profiler.Stop()
 	r.stopPProf()
@@ -143,7 +155,21 @@ func (r *ClientRuntime) Stop() {
 	if r.loggerCancel != nil {
 		r.loggerCancel()
 	}
-	r.wg.Wait()
+	if !r.interrupted.Load() {
+		r.wg.Wait()
+		return
+	}
+	stopped := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(stopped)
+	}()
+	timer := time.NewTimer(interruptedStopWait)
+	defer timer.Stop()
+	select {
+	case <-stopped:
+	case <-timer.C:
+	}
 }
 
 func (r *ClientRuntime) stopPProf() {
