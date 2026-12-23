@@ -44,7 +44,8 @@ func (c *baseClient) runProbeCommand(tty io.Writer) error {
 }
 
 // writeFieldsCommand answers :fields [table] with the field catalog as of
-// now (fieldsLines), or, for a session without files, whose catalog stays
+// now (fieldsLines; without a table and where that listing would scroll
+// off the terminal a line per table, fieldsSummary), or, for a session without files, whose catalog stays
 // empty, with how to give it files.
 func (c *baseClient) writeFieldsCommand(tty io.Writer, table string) error {
 	if hint := c.prober.noFilesHint(completesPaths(tty)); hint != "" {
@@ -54,7 +55,12 @@ func (c *baseClient) writeFieldsCommand(tty io.Writer, table string) error {
 	if c.prober != nil {
 		now = c.prober.now
 	}
-	return writeControlLine(tty, styleOf(tty).fields(fieldsLines(c.prober.catalogSnapshot(), table, now())))
+	snap := c.prober.catalogSnapshot()
+	lines := fieldsLines(snap, table, now())
+	if w, ok := tty.(editorWriter); ok && table == "" && !fitsScreen(lines, w.screen) {
+		lines = fieldsSummary(snap, now())
+	}
+	return writeControlLine(tty, styleOf(tty).fields(lines))
 }
 
 // parseFieldsCommand parses ":fields" with an optional table name.
@@ -117,6 +123,9 @@ const (
 	fieldsError
 	// fieldsSample is a field or $variable with its sample values.
 	fieldsSample
+	// fieldsNames is a table with the names of its fields (fieldsSummary):
+	// the table is its text, the names its values.
+	fieldsNames
 )
 
 // fieldsLine is one line of the :fields answer: what it is and its text.
@@ -136,8 +145,11 @@ type fieldsLine struct {
 
 // String returns the line as plain text.
 func (l fieldsLine) String() string {
-	if l.values == "" {
+	switch {
+	case l.values == "":
 		return l.text
+	case l.kind == fieldsNames:
+		return l.text + " " + l.values
 	}
 	return l.text + l.pad + fieldsSamplesSeparator + l.values
 }
@@ -170,6 +182,82 @@ func fieldsText(snap catalogSnapshot, table string, now time.Time) string {
 // name and value from a server is shown escaped where it is not plain
 // printable text, so that it cannot write control sequences to the terminal.
 func fieldsLines(snap catalogSnapshot, table string, now time.Time) []fieldsLine {
+	return fieldsDocLines(snap, table, now, writeFieldsFormat)
+}
+
+// fieldsSummaryHint ends the summary of :fields.
+const fieldsSummaryHint = "type :fields TABLE for the sample values of one table"
+
+// fieldsSummary renders the field catalog like fieldsLines without a table,
+// but with one line per table that only names its fields. A log format
+// without tables keeps one sample value per field, as :fields TABLE can not
+// show them.
+func fieldsSummary(snap catalogSnapshot, now time.Time) []fieldsLine {
+	lines := fieldsDocLines(snap, "", now, writeFormatSummary)
+	if len(catalogTables(snap)) > 0 {
+		lines = append(lines, fieldsLine{kind: fieldsHint, text: fieldsSummaryHint})
+	}
+	return lines
+}
+
+// writeFormatSummary is writeFieldsFormat for fieldsSummary.
+func writeFormatSummary(doc *fieldsDoc, name string, format catalogFormat, _ string) bool {
+	doc.add(fieldsHeading, "log format %s:", displayText(name))
+	for _, table := range slices.Sorted(maps.Keys(format.Tables)) {
+		if table == "" {
+			doc.addFirstSamples("  fields:", format.Tables[table])
+			continue
+		}
+		doc.addNames("  table "+displayText(table)+":", format.Tables[table])
+	}
+	if len(format.Variables) > 0 {
+		doc.addNames("  $variables:", format.Variables)
+	}
+	writeFieldsNotes(doc, format)
+	return true
+}
+
+// addNames appends a line with the names of fields, sorted, after text.
+func (d *fieldsDoc) addNames(text string, fields map[string][]string) {
+	d.lines = append(d.lines, fieldsLine{kind: fieldsNames, text: text,
+		values: displayList(slices.Sorted(maps.Keys(fields)))})
+}
+
+// addFirstSamples is addNames with the first sample value behind each name.
+func (d *fieldsDoc) addFirstSamples(text string, fields map[string][]string) {
+	shown := make([]string, 0, len(fields))
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		item := displayText(name)
+		if samples := fields[name]; len(samples) > 0 {
+			item += " " + strconv.Quote(samples[0])
+		}
+		shown = append(shown, item)
+	}
+	if len(shown) == 0 {
+		shown = append(shown, "none")
+	}
+	d.lines = append(d.lines, fieldsLine{kind: fieldsNames, text: text, values: strings.Join(shown, ", ")})
+}
+
+// fitsScreen reports whether lines fit on screen with the row of the line
+// typed below them and the one that says that the output is paused. Every
+// listing fits a screen whose size is not known.
+func fitsScreen(lines []fieldsLine, screen *editorScreen) bool {
+	if screen.rows() == 0 {
+		return true
+	}
+	rows := 2
+	for _, line := range lines {
+		rows += max(1, (displayWidth(line.String())+screen.columns()-1)/screen.columns())
+	}
+	return rows <= screen.rows()
+}
+
+// fieldsDocLines builds the :fields answer, each log format written by
+// writeFormat, which reports whether it wrote anything.
+func fieldsDocLines(snap catalogSnapshot, table string, now time.Time,
+	writeFormat func(*fieldsDoc, string, catalogFormat, string) bool) []fieldsLine {
+
 	doc := &fieldsDoc{}
 	if snap.empty() {
 		doc.add(fieldsHint, "%s", fieldsEmptyMessage)
@@ -179,7 +267,7 @@ func fieldsLines(snap catalogSnapshot, table string, now time.Time) []fieldsLine
 	formats := fieldsFormatOrder(snap)
 	found := false
 	for _, name := range formats {
-		found = writeFieldsFormat(doc, name, snap.Formats[name], table) || found
+		found = writeFormat(doc, name, snap.Formats[name], table) || found
 	}
 	switch {
 	case table != "" && !found:

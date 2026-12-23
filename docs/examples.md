@@ -1,7 +1,7 @@
 Examples
 ========
 
-Working examples for every DTail command. Run a command with `--help` to see all its options.
+Working examples for every DTail command. Run a command with `-h` for its most used options and with `--help-all` for every one.
 
 The animations were recorded against six local demo servers (`web01` to `db01`, listed in `servers.txt`), so they read `logs/app.log` where the commands below use real paths. They are rendered from the scripts in [`tapes/`](tapes/) with `make gifs`.
 
@@ -301,7 +301,7 @@ To connect as the SSH user `paul` instead of your local user:
 
 ### Interactive mode
 
-`dtail` on a terminal is interactive by default; `--no-interactive` turns that off. Press Enter on an empty line to pause or resume the output, type `:help` for examples, and change the filter without reconnecting:
+`dtail` on a terminal is interactive by default; `--no-interactive` turns that off. Press Enter on an empty line to pause or resume the output, type `/WARN` to see only the lines matching `WARN` and `:help` for more, and change the filter without reconnecting:
 
 ```console
 % dtail --servers serverlist.txt --files '/var/log/dserver/*.log'

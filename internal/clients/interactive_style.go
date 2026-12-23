@@ -56,10 +56,11 @@ func styleOf(w io.Writer) *interactiveStyle {
 
 // editorWriter is the line editor's control output writer: the Terminal
 // (which clears and redraws the line being edited around every write) with
-// the editor's style.
+// the editor's style and the screen it writes to.
 type editorWriter struct {
 	io.Writer
 	styled *interactiveStyle
+	screen *editorScreen
 }
 
 func (w editorWriter) style() *interactiveStyle { return w.styled }
@@ -232,6 +233,8 @@ func (s *interactiveStyle) fieldsLine(line fieldsLine) string {
 		return s.paint(theme.Heading, line.text)
 	case fieldsError:
 		return s.paint(theme.Error, line.text)
+	case fieldsNames:
+		return s.paint(theme.Heading, line.text) + " " + s.paint(theme.Key, line.values)
 	case fieldsSample:
 		name := fieldsSampleIndent + s.paint(theme.Key, strings.TrimPrefix(line.text, fieldsSampleIndent))
 		if line.values == "" {

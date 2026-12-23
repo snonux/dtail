@@ -21,11 +21,15 @@ Pipes, redirections, cron and scripts are never interactive unless you give `--i
 | `:reload <flags>` | Changes the workload with the client's flags, e.g. `:reload --grep WARN`. |
 | `:query <query>` | `dtail` and `dmap`: runs a MapReduce query on the session. Type the query without shell quoting. `:query` alone shows the running query. |
 | `:tail [regex]` | `dtail`: goes back from a query to following lines, optionally with a new regex. |
+| `/regex` | `dtail` and `dgrep`: shows only the lines matching the regex. `/` alone shows every line again. |
+| `:files [paths]` | Reads other files. `:files` alone prints the current ones. |
 | `:show` | Prints the current workload, files, regex or query, servers and sessions. |
 | `:fields [table]` | Prints the tables, fields and sample values the servers found in the files. |
 | `:probe` | Asks the servers for those fields now. |
 | `:help` | Prints the commands, with examples for the client's mode. |
 | `:quit` | Ends the session. |
+
+`?` is short for `:help`, `q` for `:quit`, and the first letters of a command are enough (`:s` for `:show`). A mistyped command is answered with the one you probably meant. Details: [short forms](./interactive-query-reference.md#short-forms).
 
 If a command is rejected (an unknown flag, a query that does not parse), the running workload goes on unchanged. Details: [reference, "Control commands"](./interactive-query-reference.md#control-commands).
 

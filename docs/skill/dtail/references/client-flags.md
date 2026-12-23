@@ -1,6 +1,6 @@
 # Client flags
 
-Flags take one or two dashes (`-files` = `--files`). Check a deployed binary with `-h` and `--version` if it may be older.
+Flags take one or two dashes (`-files` = `--files`). `-h` prints the most used flags of a client with examples, `--help-all` every flag (older binaries: `-h` prints every flag). Check a deployed binary with them and `--version` if it may be older.
 
 ## Per command
 

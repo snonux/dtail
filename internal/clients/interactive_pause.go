@@ -400,7 +400,7 @@ func (c *baseClient) handleInteractiveLine(tty io.Writer, line string,
 	// Parse while still paused: parsing never writes to the output (a
 	// reload's query is parsed without a logger), so a rejected command is
 	// answered with the output paused and its error does not scroll away.
-	command, err := parseInteractiveCommand(currentArgs, line)
+	command, err := parseTerminalLine(currentArgs, line, parseInteractiveCommand)
 	if err != nil {
 		return false, writeControlLine(tty, styleOf(tty).failure("interactive query error: "+err.Error()))
 	}

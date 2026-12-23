@@ -180,9 +180,12 @@ func joinLines(lines ...string) string {
 // the terminal width the Terminal was last told (setWidth), which the
 // candidate listings wrap at. A nil screen, or one without a writer, writes
 // nothing.
+// The height, which decides how :fields lists, is 0 for a terminal that
+// reports none.
 type editorScreen struct {
-	out   io.Writer
-	width atomic.Int64
+	out    io.Writer
+	width  atomic.Int64
+	height atomic.Int64
 }
 
 func newEditorScreen(out io.Writer) *editorScreen {
@@ -196,6 +199,21 @@ func (s *editorScreen) setWidth(width int) {
 	if s != nil && width > 0 {
 		s.width.Store(int64(width))
 	}
+}
+
+// setHeight records the number of rows of the terminal.
+func (s *editorScreen) setHeight(height int) {
+	if s != nil && height > 0 {
+		s.height.Store(int64(height))
+	}
+}
+
+// rows returns the number of rows of the terminal, 0 when it is not known.
+func (s *editorScreen) rows() int {
+	if s == nil {
+		return 0
+	}
+	return int(s.height.Load())
 }
 
 // columns returns the terminal width the Terminal was last told (setWidth),

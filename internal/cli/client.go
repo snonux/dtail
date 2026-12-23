@@ -62,6 +62,7 @@ type clientRuntime interface {
 
 type clientRunDependencies struct {
 	argv            []string
+	stdout          io.Writer
 	stderr          io.Writer
 	setup           func(source.Source, *config.Args, []string) (config.RuntimeConfig, error)
 	currentUserName func() (string, error)
@@ -164,6 +165,7 @@ func (r *ClientRunner) WithBrushFactory(factory func(config.TermColors) *brush.B
 func (r *ClientRunner) RunClient(name string, build ClientBuilder) int {
 	deps := clientRunDependencies{
 		argv:            os.Args[1:],
+		stdout:          os.Stdout,
 		stderr:          os.Stderr,
 		setup:           config.SetupRuntime,
 		currentUserName: user.CurrentName,
@@ -194,6 +196,7 @@ func (r *ClientRunner) runClient(name string,
 func (r *ClientRunner) RunClientWithBrush(name string, build BrushClientBuilder) int {
 	deps := clientRunDependencies{
 		argv:            os.Args[1:],
+		stdout:          os.Stdout,
 		stderr:          os.Stderr,
 		setup:           config.SetupRuntime,
 		currentUserName: user.CurrentName,
@@ -236,11 +239,15 @@ func (r *ClientRunner) runClientWithBrush(name string,
 }
 
 func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (config.RuntimeConfig, int, bool) {
+	printHelpAll := bindHelp(r.fs, name, deps.argv, deps.stdout)
 	if err := r.fs.Parse(deps.argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return config.RuntimeConfig{}, 0, false
 		}
 		return config.RuntimeConfig{}, 2, false
+	}
+	if printHelpAll() {
+		return config.RuntimeConfig{}, 0, false
 	}
 	if warning := ApplyAuthKeyPathCompatibility(r.args, r.legacyAuthKeyPath,
 		FlagWasSet(r.fs, "auth-key-path")); warning != "" {
