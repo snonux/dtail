@@ -187,9 +187,9 @@ func profileDMap(csvFile string) {
 
 	// Run dmap with profiling - correct syntax with -files flag
 	queries := []string{
-		"select count(*)",
-		"select user, count(*) group by user",
-		"select action, avg(duration), max(duration) group by action",
+		"select count($line) logformat csv",
+		"select user, count($line) group by user logformat csv",
+		"select action, avg(duration), max(duration) group by action logformat csv",
 	}
 
 	for i, query := range queries {
@@ -267,20 +267,7 @@ func analyzeProfiles() {
 			continue
 		}
 
-		// Extract and display key information
-		lines := strings.Split(string(output), "\n")
-		inTable := false
-		for _, line := range lines {
-			if strings.Contains(line, "Function") && strings.Contains(line, "Flat") {
-				inTable = true
-			}
-			if inTable && (strings.Contains(line, "%") || strings.Contains(line, "---")) {
-				fmt.Printf("  %s\n", line)
-			}
-			if inTable && line == "" {
-				break
-			}
-		}
+		fmt.Printf("%s\n", output)
 
 		// Suggest optimizations based on findings
 		suggestOptimizations(tool, string(output))
@@ -313,41 +300,4 @@ func suggestOptimizations(tool string, analysis string) {
 	if !foundAny {
 		fmt.Println("  - Profile looks good; no obvious bottlenecks found")
 	}
-}
-
-// ExampleBenchmarkWithProfiling demonstrates how to use profiling in tests.
-func ExampleBenchmarkWithProfiling() {
-	// This would typically be in a _test.go file
-	fmt.Print(`
-Example benchmark with profiling:
-
-func BenchmarkDCatLargeFile(b *testing.B) {
-    // Enable profiling for this specific benchmark
-    if *cpuprofile != "" {
-        f, _ := os.Create(*cpuprofile)
-        pprof.StartCPUProfile(f)
-        defer pprof.StopCPUProfile()
-    }
-    
-    // Generate test file
-    testFile := generateLargeFile(b)
-    defer os.Remove(testFile)
-    
-    b.ResetTimer()
-    
-    for i := 0; i < b.N; i++ {
-        cmd := exec.Command("./dcat", "-plain", testFile)
-        cmd.Run()
-    }
-    
-    if *memprofile != "" {
-        f, _ := os.Create(*memprofile)
-        runtime.GC()
-        pprof.WriteHeapProfile(f)
-        f.Close()
-    }
-}
-
-Run with: go test -bench=BenchmarkDCatLargeFile -cpuprofile=cpu.prof -memprofile=mem.prof
-`)
 }

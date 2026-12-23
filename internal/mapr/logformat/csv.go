@@ -92,6 +92,12 @@ func (p *csvParser) MakeFieldsInto(dst map[string]string, maprLine, sourceID str
 	if strings.ContainsAny(maprLine, "\r\n") {
 		return errors.New("multiline CSV fields are unsupported")
 	}
+	// CSV readers skip blank lines, and the outfile writer relies on it: it
+	// writes a record of one empty field as "". A blank line used to count as
+	// a row, or as the header when it came first.
+	if maprLine == "" {
+		return ErrIgnoreFields
+	}
 	header, installed, err := p.ensureHeader(sourceID, maprLine)
 	if err != nil {
 		return err
@@ -168,9 +174,6 @@ func (p *csvParser) ensureHeader(sourceID, maprLine string) ([]string, bool, err
 // parseCSVRecord returns owned strings: headers outlive the borrowed input
 // buffer, and encoding/csv copies the decoded record into its own storage.
 func parseCSVRecord(maprLine string) ([]string, error) {
-	if maprLine == "" {
-		return []string{""}, nil
-	}
 	r := csv.NewReader(strings.NewReader(maprLine))
 	r.Comma = rune(protocol.CSVDelimiter[0])
 	r.FieldsPerRecord = -1

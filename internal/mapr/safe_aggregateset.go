@@ -1,11 +1,8 @@
 package mapr
 
 import (
-	"context"
 	"maps"
 	"sync"
-
-	"github.com/mimecast/dtail/internal/logging"
 )
 
 // SafeAggregateSet is a thread-safe wrapper around AggregateSet for concurrent aggregation.
@@ -59,20 +56,4 @@ func (s *SafeAggregateSet) Clone() *AggregateSet {
 	clone.ValueCounts = maps.Clone(s.set.ValueCounts)
 
 	return clone
-}
-
-// Serialize the aggregate set safely. Returns whether the message was sent
-// before the context was cancelled; mirrors AggregateSet.Serialize.
-func (s *SafeAggregateSet) Serialize(ctx context.Context, groupKey string, ch chan<- string,
-	logger logging.Logger) bool {
-	// Clone the set to avoid holding the lock during serialization
-	clone := s.Clone()
-	return clone.Serialize(ctx, groupKey, ch, logger)
-}
-
-// GetSamples returns the current sample count safely.
-func (s *SafeAggregateSet) GetSamples() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.set.Samples
 }

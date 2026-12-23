@@ -26,6 +26,10 @@ type liveLine struct {
 	shown  bool
 	midRow bool // the output's last row has no line break yet
 	ended  bool
+	// prompting reports whether the host key question is being asked, which
+	// owns the terminal then; asked is set once it was written.
+	prompting func() bool
+	asked     bool
 }
 
 const eraseRow = "\r\x1b[K"
@@ -34,6 +38,10 @@ const eraseRow = "\r\x1b[K"
 func (l *liveLine) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.write(p)
+}
+
+func (l *liveLine) write(p []byte) (int, error) {
 	l.erase()
 	if len(p) > 0 {
 		l.midRow = p[len(p)-1] != '\n'
@@ -41,11 +49,29 @@ func (l *liveLine) Write(p []byte) (int, error) {
 	return l.output.Write(p)
 }
 
+// liveQuestion writes the host key question in place of the line. The
+// question ends in the middle of a row, but the answer ends that row.
+type liveQuestion struct{ line *liveLine }
+
+func (q liveQuestion) Write(p []byte) (int, error) {
+	q.line.mu.Lock()
+	defer q.line.mu.Unlock()
+	q.line.asked = true
+	return q.line.write(p)
+}
+
 // draw shows text, cut to the terminal's width, unless the output is in the
-// middle of a row.
+// middle of a row or the host key question is asked.
 func (l *liveLine) draw(text string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.prompting != nil && l.prompting() {
+		l.erase()
+		return
+	}
+	if l.asked {
+		l.asked, l.midRow = false, false
+	}
 	if l.ended || l.midRow {
 		return
 	}
@@ -123,17 +149,23 @@ func (c *baseClient) startLiveProgress() (end func()) {
 		return func() {}
 	}
 	line := &liveLine{tty: os.Stderr, output: os.Stdout, width: stderrWidth}
+	asker, asks := c.hostKeyCallback.(interface {
+		Prompting() bool
+		SetPromptOutput(question, details io.Writer)
+	})
+	if asks {
+		line.prompting = asker.Prompting
+	}
 	shared := sameTerminal(os.Stdout, os.Stderr)
 	if shared {
+		if asks {
+			asker.SetPromptOutput(liveQuestion{line}, line)
+		}
 		clientlog.Redirect(c.clientLogger(), line)
 		c.runtime.setTerminalOutput(line)
 		c.stats.setInterruptOutput(line)
 	}
 	c.stats.live = func(report progressReport) {
-		if asker, ok := c.hostKeyCallback.(interface{ Prompting() bool }); ok && asker.Prompting() {
-			line.clear(false)
-			return
-		}
 		if report.Reporting > 0 && report.Bytes < report.Total {
 			line.draw(report.liveText())
 		} else {
@@ -146,6 +178,9 @@ func (c *baseClient) startLiveProgress() (end func()) {
 			c.stats.setInterruptOutput(nil)
 			c.runtime.setTerminalOutput(nil)
 			clientlog.Redirect(c.clientLogger(), nil)
+			if asks {
+				asker.SetPromptOutput(nil, nil)
+			}
 		}
 	}
 }
@@ -173,9 +208,10 @@ func (c *MaprClient) partialNote(final bool) string {
 }
 
 // explainEmptyResult says on stderr, to a person, why a one-shot dmap
-// printed nothing.
+// printed nothing: only once every file was read, else nothing is known about
+// their lines (what went wrong was logged).
 func (c *MaprClient) explainEmptyResult(query *mapr.Query) {
-	if !c.profile.liveProgress || c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
+	if !c.readCompletely || !c.profile.liveProgress || c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
 		return
 	}
 	_, _ = fmt.Fprintln(os.Stderr, emptyResultText(query.Table, len(query.Where) > 0))

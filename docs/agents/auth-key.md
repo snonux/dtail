@@ -8,6 +8,7 @@ Auth-key fast reconnect is enabled by default. The client can register a public 
 - Client sends `AUTHKEY <base64-pubkey>` command during session setup (the public key is read from `<auth-key-path>.pub`)
 - Server stores keys in memory, per user, with TTL and max-keys limits
 - SSH `PublicKeyCallback` checks in-memory auth-key store before `authorized_keys`
+- The options of an `authorized_keys` entry are checked in `checkKeyOptions` (`internal/ssh/server/authorizedkeysoptions.go`): `expiry-time` and `from` are evaluated, options about things dserver does not offer are accepted, and `command`, `cert-authority`, `verify-required` and unknown options refuse the entry. A cached auth key has no options: it stays valid for its TTL, whatever the entry says that the session which registered it logged in with
 - If fast-path auth misses (restart/expiry/mismatch), normal SSH auth is used automatically
 - `dtailhealth` never registers a key (`clients.NewHealthClient` sets `NoAuthKey`; its `--no-auth-key` flag is accepted without effect), and the server's health handler ignores `AUTHKEY` (`HealthHandler.ignoreAuthKey`) instead of ending the session as an unknown command, which reported a healthy server CRITICAL whenever the auth key's `.pub` existed. Either side alone fixes it, so mixed old/new protocol 5 versions work
 

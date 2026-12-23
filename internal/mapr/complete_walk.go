@@ -379,10 +379,10 @@ func (w *partialWalker) addFunctionCall(st scannedToken) {
 
 // operandKind classifies an operand of a where condition (whereCondition.fill)
 // or the value of a set condition: a quoted string, a number, or a field. A
-// numeric operator takes every operand that parses as a float as a number,
-// backticks or not; a string operator and set only a plain decimal number
-// (stringOperandType, makeSetConditions). A quoted operand of a numeric
-// operator is rejected.
+// number is a plain decimal one (isNumericLiteral). A numeric operator reads it
+// as a number with or without backticks (floatOperand); for a string operator
+// and set, backticks make it a field (stringOperandType, makeSetConditions). A
+// quoted operand of a numeric operator is rejected.
 func operandKind(t token, numeric bool) TokenKind {
 	switch {
 	case !t.isBareword && numeric:
@@ -391,11 +391,7 @@ func operandKind(t token, numeric bool) TokenKind {
 	case !t.isBareword:
 		return TokenString
 	}
-	if numeric {
-		if _, err := strconv.ParseFloat(t.str, 64); err == nil {
-			return TokenNumber
-		}
-	} else if !t.quotesStripped && isNumericLiteral(t.str) {
+	if (numeric || !t.quotesStripped) && isNumericLiteral(t.str) {
 		return TokenNumber
 	}
 	return nameKind(t.str)

@@ -34,6 +34,7 @@ Every line is accepted. Its `|`-separated `key=value` fields become fields; fiel
 * Values are taken as they are, including blanks around them.
 * A row may have fewer columns than the header. More columns are a parse error.
 * Values and header names containing commas or double quotes use standard CSV quoting (`"a ""b"", c"`).
+* Blank lines are skipped, also in front of the header. A row whose only value is empty is written as `""`.
 * A record must fit on one line. Embedded CR or LF is not supported, and exporting such a value fails instead of writing broken rows.
 * Query outfiles use the same encoding, so `logformat csv` can read them.
 

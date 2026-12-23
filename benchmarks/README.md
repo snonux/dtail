@@ -131,7 +131,7 @@ DTAIL_BENCH_SIZES=small,medium go test -bench=. ./benchmarks
 DTAIL_BENCH_KEEP_FILES=true go test -bench=. ./benchmarks
 
 # Set custom timeout
-DTAIL_BENCH_TIMEOUT=30m go test -bench=. ./benchmarks
+go test -bench=. -timeout=30m ./benchmarks
 ```
 
 ## Benchmark Categories
@@ -202,7 +202,7 @@ Ensure DTail binaries are built: `make build`
 Benchmarks create large temporary files. Ensure sufficient disk space (>2GB).
 
 ### Timeout errors
-Increase timeout: `DTAIL_BENCH_TIMEOUT=60m go test -bench=. ./benchmarks`
+Increase timeout: `go test -bench=. -timeout=60m ./benchmarks`
 
 ## Baseline Management
 

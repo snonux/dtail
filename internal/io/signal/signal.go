@@ -17,14 +17,6 @@ func InterruptChWithCancel(ctx context.Context, cancel context.CancelFunc,
 	return statsCh
 }
 
-// InterruptCh returns a channel for "please print stats" signalling.
-//
-// Deprecated: Use InterruptChWithCancel for proper cleanup on termination signals.
-func InterruptCh(ctx context.Context, interruptPause time.Duration) <-chan string {
-	statsCh, _ := startInterruptCh(ctx, interruptPause)
-	return statsCh
-}
-
 func startInterruptChWithCancel(ctx context.Context,
 	cancel context.CancelFunc, interruptPause time.Duration) (<-chan string, <-chan struct{}) {
 	return startInterruptHandler(ctx, interruptPause, func() {

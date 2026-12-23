@@ -88,6 +88,17 @@ How the rules work:
 | `Server.AuthorizedKeysPath` | *(empty)* | One `authorized_keys` file for all users. See below for the empty value. |
 | `Server.KeyExchanges`, `Server.Ciphers`, `Server.MACs` | *(empty)* | Restrict the allowed SSH algorithms. |
 
+The options in front of a key are honoured like this:
+
+| Option | Effect in `dserver` |
+|--------|---------------------|
+| `expiry-time="..."` | The key is refused from that time on. |
+| `from="..."` | The key is accepted only from the listed addresses: IP addresses, the wildcards `*` and `?`, CIDR ranges, and `!` in front of a pattern to exclude it. Host names never match. |
+| `restrict`, `no-pty`, `environment`, `permitopen` and the other options about terminals, forwarding, agents and `rc` files | Accepted without effect, as `dserver` offers none of that. |
+| `command`, `cert-authority`, `verify-required` and unknown options | The key is refused, as `dserver` cannot honour the restriction. |
+
+Releases before December 2026 ignored all options and accepted such keys. The log names the option when a key is refused for it.
+
 With an empty `AuthorizedKeysPath`, `dserver` reads a user's keys from `<CacheDir>/<user>.authorized_keys` if that file exists (see `examples/update_key_cache.sh.example`), and otherwise from the user's `~/.ssh/authorized_keys`. A relative `CacheDir` is relative to the working directory.
 
 A client must complete the SSH handshake within 10 seconds. This limit is fixed.

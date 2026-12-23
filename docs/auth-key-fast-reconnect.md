@@ -87,7 +87,7 @@ The job users (`DTAIL-SCHEDULE`, `DTAIL-CONTINUOUS`) and the health user (`DTAIL
 * `dserver` never writes a cached key to disk. A restart drops all of them.
 * A key can only be registered over a session that is already authenticated. That includes a session authenticated by a cached auth key, and every connection registers the key again.
 * The cached key is a delegated credential. Whoever holds the private key can connect as that user to every `dserver` that still caches it, and read what that user may read there. Protect the key file (mode `0600`).
-* Removing the user's normal key from `authorized_keys` does not remove a cached auth key. It stays valid until it expires (24 h after its last registration by default) or `dserver` restarts. Because each connection renews it, a key that connects at least once per TTL does not expire until `dserver` restarts.
+* Removing the user's normal key from `authorized_keys`, or an `expiry-time` or `from` option on it, does not remove or limit a cached auth key. It stays valid until it expires (24 h after its last registration by default) or `dserver` restarts. Because each connection renews it, a key that connects at least once per TTL does not expire until `dserver` restarts.
 * A server caches at most `AuthKeyMaxPerUser` keys per user.
 
 In effect, the feature adds the key to the user's `authorized_keys` for as long as it keeps connecting within the TTL. Where that revocation window is not acceptable, restart `dserver` after revoking a key, or turn the feature off.

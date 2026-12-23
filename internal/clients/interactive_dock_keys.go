@@ -35,15 +35,22 @@ func (k dockKeys) Read(p []byte) (int, error) {
 		if err != nil || k.e.keys.pasting {
 			return n, err
 		}
-		if i := bytes.IndexAny(p[:n], "\x03\x1a\x11\x13\x0c"); i >= 0 {
+		if i := dockKeyIndex(k.e.keys.held, p[:n]); i >= 0 {
 			// The keys typed ahead of it are the line's, the ones behind
-			// a Ctrl-C go with the line it clears.
+			// a Ctrl-C go with the line it clears, but not a paste: its
+			// end marker would come without its start.
 			key := p[i]
 			out := append([]byte(nil), p[:i]...)
 			out = append(out, k.e.dockKey(key)...)
-			if key != keyCtrlC {
-				out = append(out, p[i+1:n]...)
+			rest := p[i+1 : n]
+			if key == keyCtrlC {
+				paste := bytes.Index(rest, pasteStart)
+				if paste < 0 {
+					paste = len(rest)
+				}
+				rest = rest[paste:]
 			}
+			out = append(out, rest...)
 			if len(out) == 0 {
 				continue
 			}
@@ -57,6 +64,33 @@ func (k dockKeys) Read(p []byte) (int, error) {
 		}
 		return n, nil
 	}
+}
+
+// dockKeyIndex returns the index in read of the first key of dockKey, or -1.
+// The control characters of a bracketed paste are text, which editInput makes
+// blanks: a pasted Ctrl-C would else drop the paste's end marker, and the
+// editor would take every later key as pasted. held is the start of a paste
+// marker that editInput kept from the read before.
+func dockKeyIndex(held, read []byte) int {
+	if !bytes.ContainsAny(read, "\x03\x1a\x11\x13\x0c") {
+		return -1
+	}
+	data := append(append([]byte(nil), held...), read...)
+	pasting := false
+	for i := 0; i < len(data); i++ {
+		switch {
+		case !pasting && bytes.HasPrefix(data[i:], pasteStart):
+			pasting = true
+			i += len(pasteStart) - 1
+		case pasting && bytes.HasPrefix(data[i:], pasteEnd):
+			pasting = false
+			i += len(pasteEnd) - 1
+		case pasting || i < len(held):
+		case bytes.IndexByte([]byte{keyCtrlC, keyCtrlZ, keyCtrlQ, keyCtrlS, keyCtrlL}, data[i]) >= 0:
+			return i - len(held)
+		}
+	}
+	return -1
 }
 
 // clearLineKeys are the keys that clear the Terminal's line: to its end,

@@ -14,11 +14,6 @@ type Flags struct {
 	ProfileDir string
 }
 
-// AddFlags adds profiling flags to the flag set
-func AddFlags(f *Flags) {
-	BindFlags(flag.CommandLine, f)
-}
-
 // BindFlags adds profiling flags to fs.
 func BindFlags(fs *flag.FlagSet, f *Flags) {
 	fs.BoolVar(&f.CPUProfile, "cpuprofile", false, "Enable CPU profiling")
