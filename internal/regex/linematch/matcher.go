@@ -1,6 +1,7 @@
 package linematch
 
 import (
+	"bytes"
 	"regexp/syntax"
 	"slices"
 	"unicode/utf8"
@@ -22,6 +23,16 @@ var defaultLimits = limits{
 	charactersPerState: 10,
 }
 
+// While characters keep the automaton in one state, looking for the character
+// that leaves it is much faster than following the transitions, as no table
+// lookup has to wait for the one before it. But a stay that turns out to be
+// short costs more than it saves.
+const (
+	worthSkipping = 16 // characters
+	minPause      = 8
+	maxPause      = 512
+)
+
 // A state is identified by the offset of its row in the transition table, so
 // following a transition takes no multiplication. The rows of the special
 // states hold no transitions.
@@ -38,8 +49,8 @@ const (
 // does not allocate. It is not safe for concurrent use.
 type matcher struct {
 	program *Program
-	// stride is the length of a row: one column per class, and one for the
-	// end of the text.
+	// stride is the length of a row: one column per class and the special
+	// ones, see Program.endOfText.
 	stride    uint32
 	maxStates int
 
@@ -68,7 +79,7 @@ type state struct {
 }
 
 func newMatcher(program *Program) *matcher {
-	stride := len(program.representatives) + 1
+	stride := program.multiByte() + 1
 	m := &matcher{
 		program:   program,
 		stride:    uint32(stride),
@@ -107,65 +118,143 @@ func (m *matcher) addRow() {
 }
 
 func (m *matcher) match(line []byte) (matched, ok bool) {
-	var (
-		ascii = &m.program.ascii
-		table = m.table
-		match = matchState * m.stride
-		dead  = deadState * m.stride
-		at    = m.start
-		// line[:counted] is included in m.characters.
-		counted = 0
-	)
-	for i := 0; i < len(line); {
-		var class uint8
-		width := 1
-		if c := line[i]; c < utf8.RuneSelf {
-			class = ascii[c]
-		} else {
-			var r rune
-			r, width = utf8.DecodeRune(line[i:])
-			class = m.program.classOf(r)
-		}
-		to := table[at+uint32(class)]
-		if to <= dead {
-			if to == unknownState {
-				m.characters += i - counted
-				counted = i
-				if to, ok = m.transition(at, int(class)); !ok {
-					return false, false
-				}
-				table = m.table
-			}
-			switch to {
-			case match:
-				m.characters += i - counted
-				return true, true
-			case dead:
-				m.characters += i - counted
-				return false, true
-			}
-		}
-		at = to
-		i += width
-	}
-	m.characters += len(line) - counted
+	at, ok := m.search(line, false)
+	return at >= 0, ok
+}
 
-	end := len(m.program.representatives)
-	to := table[at+uint32(end)]
-	if to == unknownState {
-		if to, ok = m.transition(at, end); !ok {
-			return false, false
+// findLine is Program.FindLine.
+func (m *matcher) findLine(lines []byte) (start, end int, found, ok bool) {
+	at, ok := m.search(lines, true)
+	if at < 0 {
+		return 0, 0, false, ok
+	}
+	start, end = lineAround(lines, at)
+	return start, end, true, ok
+}
+
+// search returns where it found out that text contains a match, or -1. With
+// lines, every line is a text of its own: at the end of one without a match,
+// the automaton goes back to its start state. ok is false when the pattern
+// thrashes.
+func (m *matcher) search(text []byte, lines bool) (foundAt int, ok bool) {
+	var (
+		columns = &m.program.columns
+		table   = m.table
+		match   = matchState * m.stride
+		dead    = deadState * m.stride
+		at      = m.start
+		// text[:counted] is included in m.characters.
+		counted = 0
+		// Skipping only pays off for a pattern and text with long stays in
+		// one state, so it pauses after short ones.
+		skipFrom = 0
+		pause    = minPause
+	)
+	if lines {
+		columns = &m.program.columnsOfLines
+	}
+	for i := 0; i < len(text); {
+		// Nearly every character only takes this loop.
+		var to uint32
+		for i < len(text) {
+			if to = table[at+uint32(columns[text[i]])]; to <= dead {
+				break
+			}
+			i++
+			if i >= skipFrom && to == at {
+				from := i
+				for i < len(text) && table[at+uint32(columns[text[i]])] == at {
+					i++
+				}
+				if i-from >= worthSkipping {
+					pause = max(pause/2, minPause)
+				} else {
+					skipFrom = i + pause
+					pause = min(2*pause, maxPause)
+				}
+			}
+			at = to
+		}
+		if i == len(text) {
+			break
+		}
+
+		column := columns[text[i]]
+		width := 1
+		if text[i] >= utf8.RuneSelf {
+			for {
+				column, width = m.program.decode(text[i:])
+				to = table[at+uint32(column)]
+				next := i + width
+				if to <= dead || next == len(text) || text[next] < utf8.RuneSelf {
+					break
+				}
+				at = to
+				i = next
+			}
+		}
+		if to == unknownState {
+			m.characters += i - counted
+			counted = i
+			if to, ok = m.transition(at, int(column)); !ok {
+				return -1, false
+			}
+			table = m.table
+		}
+		switch to {
+		case match:
+			m.characters += i - counted
+			return i, true
+		case dead:
+			newline := -1
+			if lines {
+				newline = bytes.IndexByte(text[i:], '\n')
+			}
+			if newline < 0 {
+				m.characters += i - counted
+				return -1, true
+			}
+			at = m.start
+			i += newline + 1
+		default:
+			at = to
+			i += width
 		}
 	}
-	return to == match, true
+	m.characters += len(text) - counted
+	if lines && (len(text) == 0 || text[len(text)-1] == '\n') {
+		return -1, true
+	}
+
+	endOfText := m.program.endOfText()
+	to := table[at+uint32(endOfText)]
+	if to == unknownState {
+		if to, ok = m.transition(at, endOfText); !ok {
+			return -1, false
+		}
+	}
+	if to == match {
+		return len(text), true
+	}
+	return -1, true
+}
+
+// lineAround returns the bounds of the line with the character, or the
+// newline, at i.
+func lineAround(lines []byte, i int) (start, end int) {
+	start = bytes.LastIndexByte(lines[:i], '\n') + 1
+	if newline := bytes.IndexByte(lines[i:], '\n'); newline >= 0 {
+		return start, i + newline + 1
+	}
+	return start, len(lines)
 }
 
 // transition computes and caches the state that follows the state from on a
-// character of the given class, or at the end of the text for the class after
-// the last one. ok is false when the pattern thrashes.
+// character of the given class, or in the column endOfText or endOfLine. ok is
+// false when the pattern thrashes.
 func (m *matcher) transition(from uint32, class int) (to uint32, ok bool) {
 	p := m.program
-	atEnd := class == len(p.representatives)
+	atEnd := class >= p.endOfText()
 	r := rune(-1)
 	if !atEnd {
 		r = p.representatives[class]
@@ -212,6 +301,12 @@ func (m *matcher) transition(from uint32, class int) (to uint32, ok bool) {
 		}
 	}
 
+	if class == p.endOfLine() {
+		// The next line starts.
+		to = m.start
+		m.table[from+uint32(class)] = to
+		return to, true
+	}
 	if atEnd || (p.anchored && len(m.next) == 0) {
 		to = deadState * m.stride
 		m.table[from+uint32(class)] = to

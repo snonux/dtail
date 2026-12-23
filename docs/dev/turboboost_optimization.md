@@ -17,6 +17,6 @@ The channel-less path replaced this with direct calls. It was first gated by `DT
 - `line.Processor` (`internal/io/line/processor.go`) is the interface a reader calls for each line: `ProcessLine`, `Flush` and `Close`.
 - `DirectLineProcessor` (`internal/handlers/line_writer.go`) implements it for read commands. It passes each line to the active writer (`DirectWriter` for serverless output, `NetworkWriter` for a client connection) and flushes when a file read ends. MapReduce queries use the `Processor` in `internal/mapr/aggregate` instead (`readCommand.makeProcessor`).
 - `ReadFile.Start` (`internal/io/fs/readfile_processor_optimized.go`) reads the file and filters lines with the regex inline, in the same goroutine.
-  - Snapshot reads (`dcat`, `dgrep`, `dmap`) use a `bufio.Scanner` that starts in a pooled buffer of 1 MiB + 1 byte. Its token limit is max(MaxLineLength + 1, 1 MiB + 1 byte), so with the default MaxLineLength of 1 MiB it never grows.
+  - Snapshot reads (`dcat`, `dgrep`, `dmap`) read blocks of whole lines of up to 256 KiB (`lineBlockReader`) into a pooled buffer of 1 MiB + 1 byte and search a block as a whole. The block grows for a longer line, up to MaxLineLength + 1, so with the default MaxLineLength of 1 MiB it never outgrows the pooled buffer.
   - Follow reads (`dtail`) read into a pooled 64 KiB buffer.
   - In both, a line longer than MaxLineLength is cut into pieces of exactly MaxLineLength bytes.
