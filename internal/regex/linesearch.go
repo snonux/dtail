@@ -1,6 +1,10 @@
 package regex
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/mimecast/dtail/internal/regex/linematch"
+)
 
 // LineSearch finds the lines of a block of text that a Regex selects, with
 // the same answers as Match for every line on its own. It searches the block
@@ -8,8 +12,12 @@ import "bytes"
 // no call each. It is not safe for concurrent use.
 type LineSearch struct {
 	re *Regex
-	// find returns the first line with a match, whatever the flag of re.
-	find  func(re *Regex, lines []byte) (start, end int, ok bool)
+	// find returns the first line of block with a match at or after from,
+	// whatever the flag of re.
+	find func(s *LineSearch, from int) (start, end int, ok bool)
+	// finder is only set for patterns the line matcher supports.
+	finder *linematch.Finder
+
 	flag  Flag
 	block []byte
 	at    int
@@ -29,11 +37,12 @@ func NewLineSearch(re *Regex) LineSearch {
 	}
 	switch {
 	case re.isLiteral && bytes.IndexByte(re.literalBytes, '\n') < 0:
-		s.find = (*Regex).findLiteral
+		s.find = (*LineSearch).findLiteral
 	case !re.isLiteral && re.lines != nil:
-		s.find = (*Regex).findWithLineMatcher
+		s.find = (*LineSearch).findWithLineMatcher
+		s.finder = re.lines.NewFinder()
 	default:
-		s.find = (*Regex).findLineByLine
+		s.find = (*LineSearch).findLineByLine
 	}
 	return s
 }
@@ -44,6 +53,9 @@ func (s *LineSearch) Reset(block []byte) {
 	s.block = block
 	s.at = 0
 	s.matchKnown = false
+	if s.finder != nil {
+		s.finder.Reset(block)
+	}
 }
 
 // Next returns the bounds of the next selected line, its newline included. ok
@@ -53,12 +65,10 @@ func (s *LineSearch) Next() (start, end int, ok bool) {
 	case Noop:
 		return s.takeLine()
 	case Default:
-		start, end, ok = s.find(s.re, s.block[s.at:])
-		if !ok {
+		if start, end, ok = s.find(s, s.at); !ok {
 			s.at = len(s.block)
 			return 0, 0, false
 		}
-		start, end = start+s.at, end+s.at
 		s.at = end
 		return start, end, true
 	case Invert:
@@ -72,9 +82,7 @@ func (s *LineSearch) nextInverted() (start, end int, ok bool) {
 	for s.at < len(s.block) {
 		if !s.matchKnown {
 			s.matchKnown = true
-			if start, end, ok = s.find(s.re, s.block[s.at:]); ok {
-				s.matchStart, s.matchEnd = start+s.at, end+s.at
-			} else {
+			if s.matchStart, s.matchEnd, ok = s.find(s, s.at); !ok {
 				s.matchStart, s.matchEnd = len(s.block), len(s.block)
 			}
 		}
@@ -104,29 +112,29 @@ func lineLength(lines []byte) int {
 	return len(lines)
 }
 
-func (r *Regex) findLiteral(lines []byte) (start, end int, ok bool) {
-	at := bytes.Index(lines, r.literalBytes)
+func (s *LineSearch) findLiteral(from int) (start, end int, ok bool) {
+	lines := s.block[from:]
+	at := bytes.Index(lines, s.re.literalBytes)
 	if at < 0 || len(lines) == 0 {
 		return 0, 0, false
 	}
-	return bytes.LastIndexByte(lines[:at], '\n') + 1, at + lineLength(lines[at:]), true
+	return from + bytes.LastIndexByte(lines[:at], '\n') + 1, from + at + lineLength(lines[at:]), true
 }
 
-func (r *Regex) findWithLineMatcher(lines []byte) (start, end int, ok bool) {
-	start, end, found, ok := r.lines.FindLine(lines)
+func (s *LineSearch) findWithLineMatcher(from int) (start, end int, ok bool) {
+	start, end, found, ok := s.finder.Next(from)
 	if ok {
 		return start, end, found
 	}
-	return r.findLineByLine(lines)
+	return s.findLineByLine(from)
 }
 
-func (r *Regex) findLineByLine(lines []byte) (start, end int, ok bool) {
-	for start < len(lines) {
-		end = start + lineLength(lines[start:])
-		if r.matches(bytes.TrimSuffix(lines[start:end], []byte{'\n'})) {
+func (s *LineSearch) findLineByLine(from int) (start, end int, ok bool) {
+	for start = from; start < len(s.block); start = end {
+		end = start + lineLength(s.block[start:])
+		if s.re.matches(bytes.TrimSuffix(s.block[start:end], []byte{'\n'})) {
 			return start, end, true
 		}
-		start = end
 	}
 	return 0, 0, false
 }
