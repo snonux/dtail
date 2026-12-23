@@ -26,7 +26,7 @@ make build
 
 `dserver` and `dtailhealth` have none of these flags. They serve the standard Go pprof HTTP endpoints with `--pprof ADDR`; `dserver` also turns on mutex and block profiling then. The clients accept `--pprof` too.
 
-A run writes these files, named `<command>_<type>_<YYYYMMDD_HHMMSS>.prof`:
+A run writes these files, named `<command>_<type>_<YYYYMMDD_HHMMSS_NANOSECONDS>.prof`:
 
 - `*_cpu_*.prof`: CPU samples for the whole run.
 - `*_mem_*.prof`: heap profile written when the command exits, after a GC. `go tool pprof` shows in-use memory by default.
@@ -70,7 +70,7 @@ The graph view and `-svg` output need Graphviz.
 | `make profile-all` | `-mode full` | 10 MB and 100 MB logs, 50 MB CSV, 100,000-line DTail stats log; several queries |
 | `make profile-dmap` | `-mode dmap` | `from STATS` queries on 1,000 and 1,000,000-line DTail stats logs |
 
-Other flags of `dtail-tools profile` (`internal/tools/profile/profile.go`): `-dir` (profile directory, default `profiles`), `-testdata` (default `testdata`), `-runs` (repetitions in `full` mode), `-timeout` (per command, default 30s) and `-commands dcat,dgrep` (which commands the final summary covers). `make profile-clean` removes `profiles/` and `testdata/`; `make profile-help` lists the targets.
+Other flags of `dtail-tools profile` (`internal/tools/profile/profile.go`): `-dir` (profile directory, default `profiles`), `-testdata` (default `testdata`), `-runs` (repetitions in `full` mode), `-timeout` (per command, default 30s) and `-commands dcat,dgrep` (which commands the `quick` and `full` modes build, profile and summarize) and `-nocolor`. `make profile-clean` removes `profiles/` and `testdata/`; `make profile-help` lists the targets.
 
 ## Profiling from Go benchmarks
 

@@ -18,6 +18,6 @@ Agent notes, indexed in [AGENTS.md](../../AGENTS.md). A section named in quotes 
 ## Profiling
 
 - Profiles are saved in the `profiles/` directory by default
-- The targets run `dtail-tools profile -mode quick|full|dmap|list|analyze` (flags `-dir`, `-testdata`, `-runs`, `-commands dcat,dgrep`, `-timeout`, `-nocolor`; `analyze FILE [-web]`); generated test data goes to `testdata/`
-- The clients (`dcat`, `dgrep`, `dmap`, `dtail`) take `-cpuprofile`, `-memprofile`, `-profile` (both) and `-profiledir DIR`; with `-profile` each run writes `<cmd>_cpu_<ts>.prof`, `<cmd>_mem_<ts>.prof` and `<cmd>_alloc_<ts>.prof`. `dserver` and `dtailhealth` have only `--pprof ADDR` (an HTTP pprof endpoint); dserver also enables mutex and block profiling with it
+- The targets run `dtail-tools profile -mode quick|full|dmap|list|analyze` (flags `-dir`, `-testdata`, `-runs`, `-commands dcat,dgrep` (the commands `quick` and `full` run: `selectRuns`), `-timeout`, `-nocolor`; `analyze FILE [-web]`); generated test data goes to `testdata/`
+- The clients (`dcat`, `dgrep`, `dmap`, `dtail`) take `-cpuprofile`, `-memprofile`, `-profile` (both) and `-profiledir DIR`; with `-profile` each run writes `<cmd>_cpu_<ts>.prof`, `<cmd>_mem_<ts>.prof` and `<cmd>_alloc_<ts>.prof`; `<ts>` goes down to the nanosecond (`Profiler.profilePath`), so runs within one second keep their own files. Never change `runtime.MemProfileRate` before a profile is written: pprof scales the samples by it. `dserver` and `dtailhealth` have only `--pprof ADDR` (an HTTP pprof endpoint); dserver also enables mutex and block profiling with it
 - Use `go tool pprof` for detailed analysis of profile files; see `docs/dev/profiling.md`

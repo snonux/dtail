@@ -6,6 +6,10 @@ The default client logger is `fout` (stdout + a daily file at `<LogDir>/YYYYMMDD
 
 The `fdata` logger (`loggers.newFdata`) is `fout` with the diagnostics in the file only: stdout carries nothing but payload. It is the default of a client with `--control json` (`config.ControlLogger`, set by `cli.normalizeControl` unless `--logger` is given; see "JSON control channel").
 
+With `--plain` and a stdout that is no terminal, the `stdout` and `fout` loggers print their diagnostics to stderr (`ClientConfig.PlainOutput`, set by `setupPlainMode`, to `loggers.Options.PlainOutput`), so that a file or pipe gets the bare lines only.
+
+The `stdout` sink keeps the first error of writing its output (`OutputError`; a closed pipe ends the client by SIGPIPE before that). `cli.statusOfOutput` reports it on stderr after the logger stopped, and raises the exit status to at least 2.
+
 **Restoring the legacy full-payload tee (opt-in):**
 - Client flag: `--log-payload` (all client commands: dcat, dgrep, dtail, dmap)
 - Client config: `Client.LogPayload` (default `false`)

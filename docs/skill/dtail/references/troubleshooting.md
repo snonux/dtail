@@ -21,6 +21,7 @@
 | Unknown-host question blocks a script | Fresh `known_hosts` | `--trustAllHosts` only if the user accepts it. |
 | `no handshake within 30s` | Host accepts TCP but SSH stalls, or a touch-to-sign key waits | Check the host; confirm the key promptly or raise `Common.SSHHandshakeTimeoutMs`. |
 | Auth fails though `ssh` works | Wrong user/key; server reads another `authorized_keys` or key cache | `--user`, `--auth-key-path`, check `Server.AuthorizedKeysPath`/key cache on the server. |
+| Auth fails, server log says `the key expired`, `... from option` or `does not support the option` | Options in front of the key in `authorized_keys` | Fix the entry or add a key without them. |
 | `unsupported DTail server: not a protocol 5.0 server` | dserver older than the client | Upgrade dserver. |
 | `dcat` hangs after a version mismatch error | Client older than dserver | Upgrade the client. |
 | Journal target rejected (`journal-v1`) | Server not Linux, or no `journalctl` on its `PATH` | Read files instead, or fix the server. |
