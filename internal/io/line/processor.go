@@ -51,6 +51,13 @@ type TerminatorPreserver interface {
 	PreserveLineTerminators() bool
 }
 
+// HeaderReader is an optional extension of Processor for processors that need
+// the first line of a source to understand the others, such as the header of a
+// csv file. A read of only a part of the source passes that line on as well.
+type HeaderReader interface {
+	ReadsHeader() bool
+}
+
 // SourceRestarter is an optional extension of Processor for processors that
 // keep state for the source they are fed from. A follow-mode reader that
 // detects an in-place truncation (copytruncate) rewinds the same descriptor

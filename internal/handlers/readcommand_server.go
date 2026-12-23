@@ -10,6 +10,7 @@ import (
 	"github.com/mimecast/dtail/internal/io/fs"
 	"github.com/mimecast/dtail/internal/io/fs/readhub"
 	"github.com/mimecast/dtail/internal/logging"
+	"github.com/mimecast/dtail/internal/logtime"
 	mapaggregate "github.com/mimecast/dtail/internal/mapr/aggregate"
 	"github.com/mimecast/dtail/internal/omode"
 )
@@ -25,6 +26,7 @@ type readTimings struct {
 	unbatchedAggregateInputGrace time.Duration
 	maxLineLength                int
 	maxGlobTargets               int
+	timestampLayouts             []logtime.Layout
 }
 
 type lineWriterFactory func(context.Context, uint64) LineWriter
@@ -100,6 +102,8 @@ func newReadTimings(serverCfg *config.ServerConfig) readTimings {
 	if serverCfg == nil {
 		serverCfg = &config.ServerConfig{}
 	}
+	// ValidateTimestampFormats refused invalid formats before.
+	timestampLayouts, _ := logtime.ParseLayouts(serverCfg.TimestampFormats)
 	return readTimings{
 		globRetryInterval:            durationFromMilliseconds(serverCfg.ReadGlobRetryIntervalMs, 5*time.Second),
 		readRetryInterval:            durationFromMilliseconds(serverCfg.ReadRetryIntervalMs, 2*time.Second),
@@ -107,6 +111,7 @@ func newReadTimings(serverCfg *config.ServerConfig) readTimings {
 		unbatchedAggregateInputGrace: defaultUnbatchedAggregateInputGrace,
 		maxLineLength:                positiveIntOrDefault(serverCfg.MaxLineLength, 1024*1024),
 		maxGlobTargets:               positiveIntOrDefault(serverCfg.MaxGlobTargets, 1000),
+		timestampLayouts:             timestampLayouts,
 	}
 }
 

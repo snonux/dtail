@@ -44,6 +44,7 @@ var _ FieldsIntoParser = (*csvParser)(nil)
 var _ queryAwareParser = (*csvParser)(nil)
 var _ SourceReleaser = (*csvParser)(nil)
 var _ WhitespacePreservingParser = (*csvParser)(nil)
+var _ HeaderParser = (*csvParser)(nil)
 var _ Prober = (*csvParser)(nil)
 
 func newCSVParser(hostname, timeZoneName string, timeZoneOffset int) (*csvParser, error) {
@@ -63,6 +64,9 @@ func (p *csvParser) setQuery(query *mapr.Query) {
 
 // PreserveWhitespace keeps leading and trailing spaces in CSV fields.
 func (p *csvParser) PreserveWhitespace() bool { return true }
+
+// ParsesHeader tells that the first line of a source names its columns.
+func (p *csvParser) ParsesHeader() bool { return true }
 
 func (p *csvParser) MakeFields(maprLine, sourceID string) (map[string]string, error) {
 	fields := make(map[string]string, p.base.fieldsCapacity)

@@ -110,6 +110,10 @@ func New(cfg config.RuntimeConfig, loggers handlers.HandlerLoggers, backgroundJo
 		return nil, fmt.Errorf("invalid server configuration: %w", err)
 	}
 
+	if err := handlers.ValidateTimestampFormats(cfg.Server); err != nil {
+		return nil, fmt.Errorf("invalid server configuration: %w", err)
+	}
+
 	logger.Info("Starting server", version.String())
 	hostname, err := cfg.Hostname()
 	if err != nil {

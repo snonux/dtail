@@ -76,6 +76,17 @@ func (s Spec) HasJournalFiles() bool {
 	return false
 }
 
+// HasTimeRange reports whether this session selects lines by their timestamps
+// (config.TimeRangeOption).
+func (s Spec) HasTimeRange() bool {
+	for _, option := range strings.Split(s.Options, ":") {
+		if strings.HasPrefix(option, "time=") {
+			return true
+		}
+	}
+	return false
+}
+
 // StartCommand returns the SESSION START command for this specification.
 func (s Spec) StartCommand() (string, error) {
 	payload, err := s.encodedPayload()
@@ -127,11 +138,16 @@ func (s Spec) queryCommands() ([]string, error) {
 
 	for _, file := range s.Files {
 		path := protocol.EncodeReadPath(file)
-		if s.Timeout > 0 {
+		if s.Timeout > 0 && !s.HasTimeRange() {
 			commands = append(commands, fmt.Sprintf("timeout %d %s %s %s", s.Timeout, readMode, path, regexValue))
 			continue
 		}
-		commands = append(commands, fmt.Sprintf("%s:%s %s %s", readMode, s.Options, path, regexValue))
+		command := fmt.Sprintf("%s:%s %s %s", readMode, s.Options, path, regexValue)
+		if s.Timeout > 0 {
+			// Only a time range has to reach the read of a query with a timeout.
+			command = fmt.Sprintf("timeout %d %s", s.Timeout, command)
+		}
+		commands = append(commands, command)
 	}
 
 	return commands, nil

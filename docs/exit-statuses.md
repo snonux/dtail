@@ -39,6 +39,7 @@ The client exits `2` when a server reports that a command failed:
 * a file is missing, including a glob that still matched no file after its retries;
 * the read permissions deny a file;
 * a file could not be opened or read;
+* no line of a file has a timestamp to select a [time range](time-range.md) by;
 * a glob matched more files than the server reads (`Server.MaxGlobTargets`);
 * the server could not decode, parse or accept a command;
 * a read produced more output than the session output buffer holds (`Server.OutputBufferMaxBytes`).

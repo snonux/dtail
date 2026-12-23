@@ -276,6 +276,13 @@ func (d *commandDispatcher) dispatchCommand(ctx context.Context, args []string, 
 			}
 			return deserializeErr
 		}
+		ctx, deserializeErr = contextWithTimeRange(ctx, options[config.TimeRangeOption])
+		if deserializeErr != nil {
+			if d.commandRejectedCb != nil {
+				d.commandRejectedCb(ctx, commandName)
+			}
+			return deserializeErr
+		}
 		d.handleOptions(options)
 		ltx = parsedContext
 		ctx = d.withReadShareOption(ctx, options[config.ReadShareOption])

@@ -10,6 +10,7 @@ New to DTail? Start with the [Quick Start](quickstart.md), then look at the [exa
 | [Quick Start](quickstart.md) | Install, start a `dserver`, run the first commands |
 | [Usage Examples](examples.md) | `dtail`, `dcat`, `dgrep`, `dmap`, serverless mode |
 | [Client Connections](client-connections.md) | Config file, SSH keys, host keys, timeouts, client logs |
+| [Time Ranges](time-range.md) | `--time`: only the log lines of a time range, found by binary search |
 | [Exit Statuses](exit-statuses.md) | What the exit statuses of the clients mean |
 | [Read Progress](read-progress.md) | `--progress` and the progress fields of `dcat`, `dgrep` and `dmap` |
 | [Query Language](querylanguage.md) | The SQL-like MapReduce language |

@@ -9,7 +9,13 @@ import (
 
 // DetectCapabilities reports the capabilities supported by the local process.
 // Detection is explicit so importing this package has no host-command side effects.
+// Besides the runtime properties (ServerCapabilities) it lists what was added
+// after protocol 5.0, which older servers of the same protocol lack.
 func DetectCapabilities() []string {
+	return append(detectRuntimeCapabilities(), protocol.CapabilityTimeRangeV1)
+}
+
+func detectRuntimeCapabilities() []string {
 	if runtime.GOOS != "linux" {
 		return ServerCapabilities(runtime.GOOS, false)
 	}

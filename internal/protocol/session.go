@@ -60,6 +60,9 @@ const (
 	CommandFailureReader = "read: unable to create file reader"
 	// CommandFailureReadingFile: a file could not be opened or read.
 	CommandFailureReadingFile = "read: unable to read file"
+	// CommandFailureNoTimestamps: a time range was asked for, but no line of
+	// a file has a timestamp in a known format.
+	CommandFailureNoTimestamps = "read: no log timestamps found"
 )
 
 // IsFileReadFailure reports whether reason is one of the failures of a read
@@ -69,7 +72,7 @@ const (
 func IsFileReadFailure(reason string) bool {
 	switch reason {
 	case CommandFailureNoFile, CommandFailureGlobCapped, CommandFailurePermission,
-		CommandFailureReader, CommandFailureReadingFile:
+		CommandFailureReader, CommandFailureReadingFile, CommandFailureNoTimestamps:
 		return true
 	default:
 		return false

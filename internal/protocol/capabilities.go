@@ -15,4 +15,9 @@ const (
 	// (Linux with journalctl on PATH), not of the protocol version, so it is
 	// advertised and checked by clients.
 	CapabilityJournalV1 = "journal-v1"
+
+	// CapabilityTimeRangeV1 marks support for the time range option of read
+	// commands (config.TimeRangeOption). A server without it ignores the
+	// option and would read the whole files, so clients check it.
+	CapabilityTimeRangeV1 = "time-range-v1"
 )
