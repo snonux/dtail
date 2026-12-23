@@ -74,6 +74,7 @@ type Reader struct {
 	serverMessages    chan<- string
 	follow            bool
 	maxLineLength     int
+	maxCountReached   bool
 	logger            logging.Logger
 	forwardStderrHook func(context.Context, io.Reader) error
 	waitCommandHook   func(*exec.Cmd) error
@@ -164,7 +165,10 @@ func (q *journalStderrQueue) signal() {
 	}
 }
 
-var _ fs.FileReader = (*Reader)(nil)
+var (
+	_ fs.FileReader     = (*Reader)(nil)
+	_ fs.MaxCountReader = (*Reader)(nil)
+)
 
 // NewReader returns a journalctl-backed file reader.
 func NewReader(options ReaderOptions) (*Reader, error) {
@@ -206,6 +210,12 @@ func (r *Reader) FilePath() string {
 // Retry reports whether journalctl should be restarted after it exits.
 func (r *Reader) Retry() bool {
 	return r.follow
+}
+
+// MaxCountReached reports whether the last read ended because it reached its
+// max-count limit (see fs.MaxCountReader).
+func (r *Reader) MaxCountReached() bool {
+	return r.maxCountReached
 }
 
 func (r *Reader) runWithProcessor(ctx context.Context, ltx lcontext.LContext,
@@ -265,6 +275,7 @@ func (r *Reader) run(ctx context.Context, ltx lcontext.LContext, sink journalSin
 	_ = process.stderrWriter.Close()
 	stderrErr := stderrWorkers.join()
 	filter.Close()
+	r.maxCountReached = errors.Is(scanErr, errStopReading)
 	return journalRunResult(ctx, scanErr, stderrErr, waitErr)
 }
 

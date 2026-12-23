@@ -3,7 +3,7 @@ package mapr
 // SetClause interprets the set clause of the mapreduce query.
 func (q *Query) SetClause(fields map[string]string) error {
 	for _, sc := range q.Set {
-		if sc.rType == String {
+		if sc.rType == String || sc.rType == Float {
 			fields[sc.lString] = sc.rString
 			continue
 		}

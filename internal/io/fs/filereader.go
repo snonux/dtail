@@ -23,3 +23,13 @@ type FileReader interface {
 	FilePath() string
 	Retry() bool
 }
+
+// MaxCountReader is implemented by FileReaders that can tell a follow read
+// that ended because it reached its max-count limit (lcontext.LContext) from
+// one to retry. After such a read, Retry still reports true, but reading again
+// would count the matches of the file from its beginning anew.
+type MaxCountReader interface {
+	// MaxCountReached reports how the last Start ended. It must not be called
+	// while Start runs.
+	MaxCountReached() bool
+}

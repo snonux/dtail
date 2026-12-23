@@ -38,7 +38,7 @@ Flags take one or two dashes (`-files` = `--files`). `-h` prints the most used f
 - Matching is fast by default (DTail's own matcher, no flag, same results as Go's `regexp`): use real regexes such as `'ERROR|WARN'`, `'(?i)failed'` or `'[0-9]+ ms$'` instead of several plain-text runs or piping everything through a local `grep`. Plain text, and regexes that need some rare plain text to match (anywhere in them), are fastest; `--before`/`--after`/`--max` cost little. Remote lines are matched by `dserver`, so an older server is slower.
 - The default `.` matches non-empty lines; `.*` matches every line, empty ones included. `dgrep --regex ''` is invalid.
 - `--invert` prints non-matching lines (with `.` only empty lines remain).
-- `--before`/`--after` add context lines; `--max N` stops a file's read after N matching lines (per file and server, not fleet-wide).
+- `--before`/`--after` add context lines; `--max N` stops a file's read after N matching lines (per file and server, not fleet-wide). A `dtail` that reached it prints nothing more of that file and keeps running until it is ended (Ctrl-C, `--shutdownAfter`).
 
 ## Time bounds
 
@@ -51,7 +51,7 @@ Flags take one or two dashes (`-files` = `--files`). `-h` prints the most used f
 
 ## Positional arguments
 
-`dmap` and `dtail` take a positional query only when it contains `select `; every other positional argument (all of them for `dcat`/`dgrep`) is a file. An interactive `dtail` keeps `--before`, `--after` and `--max` for following lines and leaves them out of the query.
+`dmap` and `dtail` take a positional query only when it contains `select` followed by white space; every other positional argument (all of them for `dcat`/`dgrep`) is a file. An interactive `dtail` keeps `--before`, `--after` and `--max` for following lines and leaves them out of the query.
 
 ## Interactive defaults
 

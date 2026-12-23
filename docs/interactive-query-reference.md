@@ -87,7 +87,7 @@ A command word typed without its colon (`quit`, `exit`, `help`, `show`, `fields`
 
 ### A query given as an argument
 
-A query given as a positional argument must contain `select ` to be taken as the query (`dmap 'from STATS select ...' FILE`). Otherwise `dmap` takes the argument for a file name and, having no query, opens the builder. If the files then look like a query (they start with `from`, `select`, `where`, ...), the builder says so below its banner: type the query there and name the files with `:reload --files PATH`.
+A query given as a positional argument must contain `select` followed by a blank, tab or line break to be taken as the query (`dmap 'from STATS select ...' FILE`). Otherwise `dmap` takes the argument for a file name and, having no query, opens the builder. If the files then look like a query (they start with `from`, `select`, `where`, ...), the builder says so below its banner: type the query there and name the files with `:reload --files PATH`.
 
 ### `--interactive-query` and `--no-interactive`
 

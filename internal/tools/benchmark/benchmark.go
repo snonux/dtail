@@ -2,6 +2,7 @@ package benchmark
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -236,7 +237,7 @@ func compareWithBaseline(cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("failed to read baseline: %w", err)
 	}
-	if strings.Contains(string(baselineContent), "BenchmarkQuick") {
+	if isQuickBaseline(string(baselineContent)) {
 		args = append(args, "-bench=BenchmarkQuick")
 	}
 
@@ -260,10 +261,12 @@ func compareWithBaseline(cfg *Config) error {
 	common.PrintSection("Comparison Report")
 
 	// Try benchstat first
-	if err := runBenchstat(cfg.BaselinePath, currentFile); err != nil {
+	var comparison bytes.Buffer
+	if err := runBenchstat(cfg.BaselinePath, currentFile, &comparison); err != nil {
 		// Fall back to simple diff
 		common.PrintInfo("benchstat not found, showing simple diff:\n\n")
-		if err := showSimpleDiff(cfg.BaselinePath, currentFile); err != nil {
+		comparison.Reset()
+		if err := showSimpleDiff(cfg.BaselinePath, currentFile, &comparison); err != nil {
 			return fmt.Errorf("failed to show diff: %w", err)
 		}
 	}
@@ -279,7 +282,7 @@ func compareWithBaseline(cfg *Config) error {
 		"================================================================================\n\n",
 		time.Now().Format(time.RFC3339),
 		cfg.BaselinePath,
-		currentFile)
+		currentFile) + comparison.String()
 
 	if err := os.WriteFile(reportFile, []byte(report), 0644); err != nil {
 		common.PrintError("Failed to save comparison report: %v\n", err)
@@ -410,17 +413,39 @@ func extractTagFromBaseline(filename string) (string, error) {
 	return "", nil
 }
 
-func runBenchstat(baseline, current string) error {
+// isQuickBaseline tells whether a baseline holds results of BenchmarkQuick
+// only. A full baseline holds them besides those of the other benchmarks.
+func isQuickBaseline(content string) bool {
+	quick := false
+	for line := range strings.Lines(content) {
+		if !strings.HasPrefix(line, "Benchmark") {
+			continue
+		}
+		if !strings.HasPrefix(line, "BenchmarkQuick") {
+			return false
+		}
+		quick = true
+	}
+	return quick
+}
+
+// runBenchstat prints the benchstat comparison of the two files and writes it
+// to copies, too.
+func runBenchstat(baseline, current string, copies ...io.Writer) error {
 	cmd := exec.Command("benchstat", baseline, current)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.MultiWriter(append([]io.Writer{os.Stdout}, copies...)...)
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
 
-func showSimpleDiff(baseline, current string) error {
+// showSimpleDiff prints the differences of the two files and writes them to
+// copies, too.
+func showSimpleDiff(baseline, current string, copies ...io.Writer) error {
 	cmd := exec.Command("diff", "-u", baseline, current)
 	output, err := cmd.CombinedOutput()
-	fmt.Print(string(output))
+	if _, writeErr := io.MultiWriter(append([]io.Writer{os.Stdout}, copies...)...).Write(output); writeErr != nil {
+		return fmt.Errorf("write diff: %w", writeErr)
+	}
 	if err == nil {
 		return nil
 	}

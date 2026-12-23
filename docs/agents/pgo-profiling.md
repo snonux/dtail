@@ -5,7 +5,7 @@ Agent notes, indexed in [AGENTS.md](../../AGENTS.md). A section named in quotes 
 ## PGO
 
 - `dtail-tools pgo` flags: `-profiledir` (default `pgo-profiles`), `-outdir` (default `pgo-build`), `-datasize` (log lines, default 1000000; the csv gets a tenth), `-iterations` (default 3, merged with `go tool pprof -proto`), `-v`/`-verbose`, `-profileonly`. `make pgo-quick` is `-datasize 100000 -iterations 2`. The workflow: baseline builds (`pgo-build/<cmd>-baseline`) -> profiles -> PGO builds (`pgo-build/<cmd>`) -> a timing comparison.
-- The comparison step (`comparePerformance`, `benchmarkCommand`) knows only dcat, dgrep and dmap: for dtail and dserver it returns `unknown benchmark command`, so a run that includes them (the default set) ends with an error after the profiles and the PGO binaries were written.
+- The comparison step (`comparePerformance`, `benchmarkCommand`) times only dcat, dgrep and dmap; dtail and dserver are skipped with a note (`hasBenchmark`). `baselineCommands` adds the baselines the dtail and dserver workloads run when only those are named.
 - PGO provides additional performance improvements on top of DTail's default optimized read/output path
 - Measured improvements are workload-dependent and modest: on a 100 MB serverless run, DGrep ~7-8%, DCat ~3%, DMap within measurement noise. PGO output is byte-identical to non-PGO output (verified with `cmp`).
 - Profiles are saved in `pgo-profiles/` directory
