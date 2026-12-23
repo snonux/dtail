@@ -45,3 +45,25 @@ func TestMissingArgumentHints(t *testing.T) {
 		t.Errorf("stderr of a script = %q, want none", stderr)
 	}
 }
+
+// TestDTailQueryHasNoEmptyResultHint: the hint on an empty result is for
+// dmap; the last interval of a dtail --query may well be empty.
+func TestDTailQueryHasNoEmptyResultHint(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	const logFile = "hints_dtail.log.tmp"
+	if err := os.WriteFile(logFile, []byte("one ERROR line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cleanupFiles(t, logFile)
+	testLogger := NewTestLogger("TestDTailQueryHasNoEmptyResultHint")
+	defer writeLogFileIgnoringError(testLogger)
+	ctx, cancel := createTestContextWithTimeout(t)
+	ctx = WithTestLogger(ctx, testLogger)
+	defer cancel()
+	output, _ := runInteractivePTYCommand(ctx, []string{"/bin/sh", "-c", `TERM=xterm exec "$@"`, "sh",
+		"../dtail", "--cfg", "none", "--no-color", "--no-interactive", "--shutdown-after", "2",
+		"--files", logFile, "--query", "from STATS select count($line)"}, nil)
+	if strings.Contains(output, "no result") {
+		t.Errorf("dtail printed the hint of dmap:\n%s", output)
+	}
+}

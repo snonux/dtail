@@ -209,9 +209,11 @@ func (c *MaprClient) partialNote(final bool) string {
 
 // explainEmptyResult says on stderr, to a person, why a one-shot dmap
 // printed nothing: only once every file was read, else nothing is known about
-// their lines (what went wrong was logged).
+// their lines (what went wrong was logged). A dtail --query is no such client:
+// it follows its files, so its last interval may well be empty.
 func (c *MaprClient) explainEmptyResult(query *mapr.Query) {
-	if !c.readCompletely || !c.profile.liveProgress || c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
+	if c.Mode != omode.MapClient || !c.readCompletely || !c.profile.liveProgress ||
+		c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
 		return
 	}
 	_, _ = fmt.Fprintln(os.Stderr, emptyResultText(query.Table, len(query.Where) > 0))

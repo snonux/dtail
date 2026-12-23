@@ -82,7 +82,7 @@ CLIENT|workstation01|INFO|STATS:STATS|cgocalls=7|connected=2|connected%=100|cpu=
 
 The client asks once about each unknown host and stores the answer in `~/.ssh/known_hosts`; `--trust-all-hosts` skips the question. A host whose key has changed is refused with `HOST KEY CHANGED`. The `STATS` lines show how many servers are connected.
 
-On a terminal `dtail` is interactive: type `:help` for the commands and `:quit` to leave. `--no-interactive` turns this off.
+On a terminal `dtail` is interactive, with a status bar and an input row at the bottom: type `/WARN` to see only the lines matching `WARN`, `:help` (or `?`) for the commands and `:quit` (or `q`) to leave. `--no-interactive` turns this off.
 
 The other clients take the same `--servers` and `--files` flags:
 
@@ -93,7 +93,13 @@ The other clients take the same `--servers` and `--files` flags:
     --query 'from STATS select count($line) group by $hostname'
 ```
 
-For these, the `STATS` lines also show how much of the files has been read; `--progress` writes the same as `PROGRESS` lines to stderr. More commands are in [Examples](examples.md).
+To read only the lines of a certain time, add `--time`:
+
+```console
+% dgrep --servers serv-001.lan.example.org --time 12:30..13:00 --regex 'ERROR|WARN' --files "/var/log/service/*.log"
+```
+
+When a read takes more than a second, a line below the output shows how far it is and how long it will take. For scripts, `--progress` writes `PROGRESS` lines to stderr. More commands are in [Examples](examples.md).
 
 [Client Connections](client-connections.md) covers host key verification, the config file (`~/.config/dtail/dtail.conf`), timeouts and the client log file (`~/log/YYYYMMDD.log`).
 
@@ -102,6 +108,8 @@ For these, the `STATS` lines also show how much of the files has been read; `--p
 | Feature | What it does | Details |
 |---------|--------------|---------|
 | Serverless mode | Without `--servers` (or with `--servers serverless`) a client reads local files, no `dserver` needed | [examples.md](examples.md) |
+| Fast regular expressions | `dgrep` and `dtail` search with their own fast matcher, in Go's regex syntax. Nothing to turn on; upgrade the servers too | [examples.md](examples.md#fast-regular-expressions) |
+| Time ranges | `--time 12:30..13:00` reads only the lines of that time, found by binary search (`dgrep`, `dcat`, `dmap`) | [time-range.md](time-range.md) |
 | Journal reads | On Linux servers with `journalctl`, the file name `journal:unit.service` reads that unit's systemd journal | [server-configuration.md](server-configuration.md#journal-reads) |
 | Auth-key fast reconnect | On by default: the client registers a key with `dserver`, so later connections authenticate faster | [auth-key-fast-reconnect.md](auth-key-fast-reconnect.md) |
 | Interactive mode | Change the filter, files or query of a running session (`:reload`, `:query`, `:tail`), with Tab completion. On by default for `dtail` on a terminal; `--interactive-query` for the other clients | [interactive-query.md](interactive-query.md), [reference](interactive-query-reference.md) |

@@ -30,7 +30,7 @@ Sleep 2s
 Type "table,sum(ro"
 Tab
 Sleep 1.5s
-Type " group by table"
+Type " group by table interval 2"
 Sleep 1s
 Enter
 Sleep 5s
