@@ -9,7 +9,8 @@
 #   demo-logs.sh init DIR [SEED [SLOW_MS]]
 #       create DIR/logs/{app,db}.log with history and DIR/version.txt
 #   demo-logs.sh follow DIR [SEED [SLOW_MS]]
-#       append a line to DIR/logs/app.log about every 0.3 s until killed
+#       append a line to DIR/logs/app.log and to DIR/logs/db.log about
+#       every 0.3 s until killed
 #       (for the dtail tapes)
 #   demo-logs.sh archive FILE LINES [SEED [MONTH]]
 #       write a gzip archive of LINES older REQUESTS lines (of 2026-MONTH)
@@ -55,6 +56,12 @@ _line() {
         "$head" "$service" "$method" "$status" "$latency"
 }
 
+# Prints one QUERIES line of the database log.
+_db_line() {
+    printf 'INFO|%s|4243|db.go:12|4|20|3|0.10|3h|MAPREDUCE:QUERIES|table=%s|rows=%d\n' \
+        "$1" "$2" $((RANDOM % 500))
+}
+
 _init() {
     local -r dir="$1"
     local -ri seed="$2" slow="$3"
@@ -66,9 +73,8 @@ _init() {
             $((8 + i / 400)) $((i / 7 % 60)) $((i % 60)))" "$slow"
     done >"$dir/logs/app.log"
     for ((i = 0; i < 200; i++)); do
-        printf 'INFO|20261125-09%02d%02d|4243|db.go:12|4|20|3|0.10|3h|MAPREDUCE:QUERIES|table=%s|rows=%d\n' \
-            $((i / 60 % 60)) $((i % 60)) \
-            "${SERVICES[i % ${#SERVICES[@]}]}" $((RANDOM % 500))
+        _db_line "$(printf '20261125-09%02d%02d' $((i / 60 % 60)) $((i % 60)))" \
+            "${SERVICES[i % ${#SERVICES[@]}]}"
     done >"$dir/logs/db.log"
     # A rollout in progress: every third server still runs the old version.
     if ((seed % 3 == 0)); then
@@ -107,9 +113,12 @@ _archive() {
 _follow() {
     local -r dir="$1"
     local -ri seed="$2" slow="$3"
+    local stamp
     RANDOM=$((seed + 1000))
     while true; do
-        _line "$(date +%Y%m%d-%H%M%S)" "$slow" >>"$dir/logs/app.log"
+        stamp="$(date +%Y%m%d-%H%M%S)"
+        _line "$stamp" "$slow" >>"$dir/logs/app.log"
+        _db_line "$stamp" "${SERVICES[RANDOM % ${#SERVICES[@]}]}" >>"$dir/logs/db.log"
         sleep 0.3
     done
 }

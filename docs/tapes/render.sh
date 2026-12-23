@@ -9,10 +9,10 @@
 # processes on 127.0.0.1 (ports 23231-23236) named web01, web02, web03,
 # api01, api02 and db01, each in a directory of its own with its own seeded
 # logs (demo-logs.sh), and a generator per server appending a line to its
-# logs/app.log about every 0.3 s. Every server also has three monthly gzip
+# logs/app.log and logs/db.log about every 0.3 s. Every server also has three monthly gzip
 # archives in logs/archive/ (about 540 MB of lines in all), written once and
 # hard-linked into each server, so that reading them takes a few seconds and
-# the read progress (--progress) shows, and the last of them uncompressed, for
+# the read progress shows, and the last of them uncompressed, for
 # the binary search of --time and the regex timings. The client side runs with a demo HOME: its
 # own SSH key, a known_hosts file trusting the six servers, a DTail config
 # (hostname "demo", log level warn), a neutral `$ ` prompt and servers.txt.
@@ -194,7 +194,7 @@ _setup_fleet() {
     # Trust the demo servers' host keys once, so no tape is asked about them.
     # (dcat has no --no-interactive; with stdin not a terminal it never
     # becomes interactive anyway.)
-    if ! (cd "$ROOT/home" && _client_env dcat --trustAllHosts \
+    if ! (cd "$ROOT/home" && _client_env dcat --trust-all-hosts \
         --servers servers.txt --files version.txt </dev/null >/dev/null 2>&1); then
         echo "render.sh: the demo fleet does not answer" >&2
         exit 1

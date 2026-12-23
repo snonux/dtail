@@ -173,9 +173,10 @@ func (c *MaprClient) partialNote(final bool) string {
 }
 
 // explainEmptyResult says on stderr, to a person, why a one-shot dmap
-// printed nothing.
+// printed nothing. A dtail --query is no such client: it follows its files,
+// so its last interval may well be empty.
 func (c *MaprClient) explainEmptyResult(query *mapr.Query) {
-	if !c.profile.liveProgress || c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
+	if c.Mode != omode.MapClient || !c.profile.liveProgress || c.InteractiveQuery || c.Quiet || c.Plain || !stderrIsTerminal() {
 		return
 	}
 	_, _ = fmt.Fprintln(os.Stderr, emptyResultText(query.Table, len(query.Where) > 0))

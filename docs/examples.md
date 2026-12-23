@@ -133,6 +133,8 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
 % dgrep --servers serverlist.txt --time 12:30..13:00 --grep ERROR --files "/var/log/app/*.log"
 ```
 
+![time-range](images/time-range.gif "dgrep and dmap with --time")
+
 `dcat` and `dmap` have the same option. See [time ranges](./time-range.md).
 
 ### Fast regular expressions
@@ -144,6 +146,8 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
 % dgrep --servers serverlist.txt --regex '(?i)failed' '/var/log/app/*.log'
 % dgrep --servers serverlist.txt --regex '[0-9]+ ms$' '/var/log/app/*.log'
 ```
+
+In [measurements](reports/faster-search-2026-12-23.md) on a 100 MB log, these three ran 64, 14 and 60 times faster than before.
 
 * One expression with alternatives reads each file once, so prefer it to one run per word.
 * `dgrep` searches many lines at once, so expressions that select few lines gain the most. `dmap` finds the lines of its table the same way.
@@ -190,9 +194,16 @@ See [interactive-query.md](interactive-query.md).
 
 ## Watching the read progress of `dcat`, `dgrep` and `dmap`
 
-Every `dserver` reports how many bytes of its files it has read, and the client adds up the reports. By default the progress is part of the `STATS` lines, which are printed every 3 seconds while something changes. `--quiet` and `--plain` turn those lines off.
+On a terminal, a read that takes more than a second shows how far it is, in a line that disappears at the end. It also shows while the output goes to a file or a pipe:
 
-With `--progress`, the client instead writes `PROGRESS` lines to stderr every second, whatever `--quiet` or `--plain` say, so that stdout holds only the data:
+```console
+% dgrep --servers serverlist.txt --files '/var/log/app/*.log.gz' --regex ERROR > errors.txt
+[#########-----------]  49%  752.83MiB of 1.50GiB  250.94MiB/s  3s left  6 of 6 servers
+```
+
+A table that `dmap` prints before everything was read is marked `(so far, 49% read)`.
+
+For scripts, `--progress` instead writes `PROGRESS` lines to stderr every second, whatever `--quiet` or `--plain` say, so that stdout holds only the data:
 
 ```console
 % dgrep --servers serverlist.txt --files '/var/log/app/*.log.gz' --regex ERROR \
@@ -316,7 +327,7 @@ To connect as the SSH user `paul` instead of your local user:
 
 ### Interactive mode
 
-`dtail` on a terminal is interactive by default; `--no-interactive` turns that off. Press Enter on an empty line to pause or resume the output, type `/WARN` to see only the lines matching `WARN` and `:help` for more, and change the filter without reconnecting:
+`dtail` on a terminal is interactive by default; `--no-interactive` turns that off. The status bar at the bottom shows the servers, files and filter, and you type in the row below it. Press Enter on an empty line to pause or resume the output, type `/WARN` to see only the lines matching `WARN` and `:help` for more, and change the filter without reconnecting:
 
 ```console
 % dtail --servers serverlist.txt --files '/var/log/dserver/*.log'
