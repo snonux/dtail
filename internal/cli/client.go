@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/mimecast/dtail/internal/clients"
@@ -160,30 +161,6 @@ func (r *ClientRunner) WithBrushFactory(factory func(config.TermColors) *brush.B
 	return r
 }
 
-// RunClient parses and configures a client command, owns its runtime, and
-// returns the process exit status.
-func (r *ClientRunner) RunClient(name string, build ClientBuilder) int {
-	deps := clientRunDependencies{
-		argv:            os.Args[1:],
-		stdout:          os.Stdout,
-		stderr:          os.Stderr,
-		setup:           config.SetupRuntime,
-		currentUserName: user.CurrentName,
-		printVersion:    PrintVersion,
-		newBrushRuntime: func(ctx context.Context, flags profiling.Flags, name string,
-			cfg config.RuntimeConfig, colorizer *brush.Brush) (clientRuntime, error) {
-			return NewClientRuntime(ctx, flags, name, cfg, colorizer)
-		},
-		interrupt:      signal.InterruptChWithCancel,
-		interruptPause: time.Second * time.Duration(config.InterruptTimeoutS),
-		logBuildError:  logClientBuildError,
-		loggers: func() clients.LoggerDependencies {
-			return clients.NewLoggerDependencies(dlog.Client, dlog.Server, dlog.Common)
-		},
-	}
-	return r.runClient(name, build, deps)
-}
-
 func (r *ClientRunner) runClient(name string,
 	build ClientBuilder, deps clientRunDependencies) int {
 	return r.runClientWithBrush(name, func(args config.Args, cfg config.RuntimeConfig,
@@ -233,9 +210,28 @@ func (r *ClientRunner) runClientWithBrush(name string,
 		_, _ = fmt.Fprintf(deps.stderr, "unable to initialize %s runtime: %v\n", name, err)
 		return 1
 	}
-	defer runtime.Stop()
+	stop := sync.OnceFunc(runtime.Stop)
+	defer stop() // also if the client panics
 
-	return r.runConfiguredClient(name, build, deps, runtimeCfg, colorizer, runtime)
+	status = r.runConfiguredClient(name, build, deps, runtimeCfg, colorizer, runtime)
+	stop()
+	return statusOfOutput(name, status, runtime, deps.stderr)
+}
+
+// statusOfOutput returns the exit status of a client that ended with status:
+// a client that could not write its output, for example to a full disk, says
+// so on stderr and fails, whatever else it reports.
+func statusOfOutput(name string, status int, runtime clientRuntime, stderr io.Writer) int {
+	reporter, ok := runtime.(interface{ OutputError() error })
+	if !ok {
+		return status
+	}
+	err := reporter.OutputError()
+	if err == nil {
+		return status
+	}
+	_, _ = fmt.Fprintf(stderr, "%s: unable to write the output: %v\n", name, err)
+	return max(status, clients.ExitStatusFailedCommand)
 }
 
 func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (config.RuntimeConfig, int, bool) {

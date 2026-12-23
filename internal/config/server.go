@@ -229,11 +229,3 @@ func (c *ServerConfig) UserPermissions(userName string) (permissions []string, e
 	}
 	return
 }
-
-// ServerUserPermissions retrieves the permission set of a given user.
-func ServerUserPermissions(userName string) (permissions []string, err error) {
-	if Server == nil {
-		return nil, errors.New("missing server config")
-	}
-	return Server.UserPermissions(userName)
-}

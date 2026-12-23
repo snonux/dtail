@@ -9,6 +9,7 @@ import (
 	goUser "os/user"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mimecast/dtail/internal/authkey"
 	"github.com/mimecast/dtail/internal/config"
@@ -113,9 +114,18 @@ func verifyAuthorizedKeysWithParser(user *user.User, authorizedKeysBytes []byte,
 		if !hasAuthorizedKeysContent(line) {
 			continue
 		}
-		authorizedPubKey, _, _, _, err := parseAuthorizedKey(line)
+		authorizedPubKey, _, options, _, err := parseAuthorizedKey(line)
 		if err != nil {
 			logger.Warn(user, "Skipping unparseable authorized_keys line", err)
+			continue
+		}
+		if err := checkKeyOptions(options, user.RemoteAddress(), time.Now()); err != nil {
+			// Only of interest for the offered key: a client offers all
+			// of its keys, and the file may hold many restricted ones.
+			if bytes.Equal(authorizedPubKey.Marshal(), offeredPubKey.Marshal()) {
+				logger.Warn(user, "Skipping restricted authorized_keys entry of the offered key",
+					gossh.FingerprintSHA256(authorizedPubKey), err)
+			}
 			continue
 		}
 		authorizedKeysMap[string(authorizedPubKey.Marshal())] = true

@@ -164,6 +164,10 @@ type ClientConfig struct {
 	// to stdout/terminal regardless of this setting. Only affects the default
 	// "fout" logger (stdout+file); see docs for other loggers.
 	LogPayload bool `json:",omitempty"`
+	// PlainOutput is set by --plain, not by the config file: the payload on
+	// stdout is a copy of the files, so a stdout that is no terminal gets no
+	// diagnostics (they go to stderr).
+	PlainOutput bool `json:"-"`
 	// EditMode is the key set of the interactive line editor:
 	// EditModeEmacs (the default; also when empty) or EditModeVi, a vi
 	// insert/normal mode on top. --edit-mode overrides it.

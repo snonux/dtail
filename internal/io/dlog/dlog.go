@@ -77,6 +77,7 @@ func newDLog(sourceProcess, sourcePackage source.Source, cfg config.RuntimeConfi
 	options := loggers.Options{LogDir: cfg.Common.LogDir}
 	if cfg.Client != nil {
 		options.LogPayload = cfg.Client.LogPayload
+		options.PlainOutput = cfg.Client.PlainOutput
 	}
 	logger, err := loggers.Factory(sourceProcess.String(), loggerName, logRotation, options)
 	if err != nil {
@@ -398,6 +399,15 @@ func (d *DLog) HoldOutput(take func(w io.Writer, p []byte) bool) {
 	if holder, ok := d.logger.(loggers.OutputHolder); ok {
 		holder.HoldOutput(take)
 	}
+}
+
+// OutputError returns the first error of writing to the terminal output, or
+// nil (loggers.OutputErrorReporter).
+func (d *DLog) OutputError() error {
+	if reporter, ok := d.logger.(loggers.OutputErrorReporter); ok {
+		return reporter.OutputError()
+	}
+	return nil
 }
 
 // RedirectOutput passes the terminal output of the configured sink through
