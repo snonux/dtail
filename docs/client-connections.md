@@ -23,7 +23,7 @@ A client offers its keys in this order:
 | `DTAIL_AUTH_KEY_PATH` | The same, as an environment variable. |
 | `DTAIL_SSH_PRIVATE_KEYFILE_PATH` | Older name of that variable, used only when `DTAIL_AUTH_KEY_PATH` is unset. |
 | `Client.AuthKeyPath` | The same, in the config file. |
-| `--agentKeyIndex N` | Use only the agent key at the 0-based index `N` (default `-1`: all keys). |
+| `--agent-key-index N` | Use only the agent key at the 0-based index `N` (default `-1`: all keys). |
 | `--user NAME` | SSH user name (default: your system user). |
 | `DTAIL_KEY_PASSPHRASE` | Passphrase of a password-protected key file. |
 
@@ -35,17 +35,17 @@ The fast reconnect with an auth key is described in [auth-key-fast-reconnect.md]
 
 The client checks every server's host key against `~/.ssh/known_hosts`. To use another file, pass `--known-hosts-path FILE` or set `Client.KnownHostsPath`; a missing directory is created.
 
-* **Unknown host.** The client asks on the terminal (`y=yes,a=all,n=no,d=details`). With `--trustAllHosts` it trusts the host and adds its key without asking.
-* **Changed key.** If the key differs from the one in `known_hosts`, the client refuses to connect with `HOST KEY CHANGED`, even with `--trustAllHosts`. With `--trustChangedHostKeys` it asks instead; with both flags it replaces the entry and logs a `HOST KEY CHANGED` warning.
+* **Unknown host.** The client asks on the terminal (`y=yes,a=all,n=no,d=details`) and shows the SHA256 fingerprint of the key. Compare it with what `ssh-keygen -lf cache/ssh_host_key` prints on the server (the file set by `Server.HostKeyPath`). With `--trust-all-hosts` it trusts the host and adds its key without asking.
+* **Changed key.** If the key differs from the one in `known_hosts`, the client refuses to connect with `HOST KEY CHANGED`, even with `--trust-all-hosts`. With `--trust-changed-host-keys` it asks instead; with both flags it replaces the entry and logs a `HOST KEY CHANGED` warning.
 * **Revoked key.** A key marked `@revoked` is never trusted.
 
-A changed key means that the server was reinstalled or that someone is in the middle. To connect again without `--trustChangedHostKeys`, remove the host's entry from `known_hosts`.
+A changed key means that the server was reinstalled or that someone is in the middle. To connect again without `--trust-changed-host-keys`, remove the host's entry from `known_hosts`.
 
-When many unknown hosts connect at about the same time, the client asks about them in one question. It asks about 2 seconds after the last of them arrived, or as soon as 50 are pending. With `--trustAllHosts`, or after you answered `a`, it collects them for only about 20 milliseconds, so scripts and CI runs are not slowed down. Writing `known_hosts` can wait up to 5 seconds while another DTail client holds its lock.
+When many unknown hosts connect at about the same time, the client asks about them in one question. It asks about 2 seconds after the last of them arrived, or as soon as 50 are pending. With `--trust-all-hosts`, or after you answered `a`, it collects them for only about 20 milliseconds, so scripts and CI runs are not slowed down. Writing `known_hosts` can wait up to 5 seconds while another DTail client holds its lock.
 
 In an interactive session, the line you type while the question is open answers the question; it is not taken as a control command.
 
-`dtailhealth` trusts all unknown hosts and accepts `--trustChangedHostKeys`. The scheduled and continuous jobs of `dserver` do not use `known_hosts`.
+`dtailhealth` trusts all unknown hosts and accepts `--trust-changed-host-keys`. The scheduled and continuous jobs of `dserver` do not use `known_hosts`.
 
 ## Connect and handshake timeouts
 
@@ -81,7 +81,7 @@ Authentication failures, unknown or changed host keys and failed signatures of a
 | `file` | the daily file | the daily file |
 | `none` | nowhere | nowhere |
 
-Diagnostics are the client's own `INFO`, `WARN` and `ERROR` lines; the payload is the content retrieved from the servers. The daily file is `~/log/YYYYMMDD.log`. `--logDir DIR` (or `Common.LogDir`) sets another directory, and `--logLevel` sets the level. `Client.LogPayload` is the config file form of `--log-payload`. The flags win over `Common.Logger` and `Common.LogDir` in the config file.
+Diagnostics are the client's own `INFO`, `WARN` and `ERROR` lines; the payload is the content retrieved from the servers. The daily file is `~/log/YYYYMMDD.log`. `--log-dir DIR` (or `Common.LogDir`) sets another directory, and `--log-level` sets the level. `Client.LogPayload` is the config file form of `--log-payload`. The flags win over `Common.Logger` and `Common.LogDir` in the config file.
 
 In serverless mode, the payload always goes straight to stdout, whatever the logger, even with `--logger none`.
 

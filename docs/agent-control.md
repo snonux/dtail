@@ -8,7 +8,7 @@ It is made for LLM agents: an agent can discover the fields of the logs, run a q
 
 ```console
 % mkfifo ctl.in
-% dmap --servers servers.txt --files '/var/log/app/*.log' --trustAllHosts \
+% dmap --servers servers.txt --files '/var/log/app/*.log' --trust-all-hosts \
     --control json --control-in ctl.in --control-out ctl.out > data.txt &
 ```
 
@@ -18,7 +18,7 @@ It is made for LLM agents: an agent can discover the fields of the logs, run a q
 | `--control-in PATH` | Reads the requests from this file or FIFO. Default: stdin. A FIFO stays open across its writers, so `echo '{...}' > ctl.in` works for every request. |
 | `--control-out PATH` | Appends the responses and events to this file. Default: stderr. |
 
-Stdout carries only data (followed lines). Diagnostics go to the log file (`~/log/YYYYMMDD.log`, logger `fdata`), not to stdout, unless `--logger` names another logger. A host key question is answered with "no", so use `--trustAllHosts` or a `known_hosts` entry.
+Stdout carries only data (followed lines). Diagnostics go to the log file (`~/log/YYYYMMDD.log`, logger `fdata`), not to stdout, unless `--logger` names another logger. A host key question is answered with "no", so use `--trust-all-hosts` or a `known_hosts` entry.
 
 What a session does depends on the client:
 

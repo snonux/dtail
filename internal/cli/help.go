@@ -178,7 +178,7 @@ func (p helpPage) write(w io.Writer, name string, fs *flag.FlagSet) {
 			if fs.Lookup(f.name) == nil {
 				continue
 			}
-			left := strings.TrimSpace("--" + f.name + " " + f.value)
+			left := strings.TrimSpace("--" + dashedName(f.name) + " " + f.value)
 			fmt.Fprintf(&sb, "  %-22s %s\n", left, f.text)
 		}
 	}
