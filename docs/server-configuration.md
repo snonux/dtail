@@ -28,16 +28,16 @@ Flags override the configuration file.
 | --- | --- | --- |
 | `-cfg PATH` | | Configuration file (`none`: no file). |
 | `-port N` | `Common.SSHPort` | SSH port (default `2222`). |
-| `-bindAddress ADDR` | `Server.SSHBindAddress` | Address to listen on. |
+| `-bind-address ADDR` | `Server.SSHBindAddress` | Address to listen on. |
 | `-host-key-path PATH` | `Server.HostKeyPath` | Private SSH host key. |
 | `-authorized-keys-path PATH` | `Server.AuthorizedKeysPath` | One `authorized_keys` file for all users. |
-| `-logDir DIR` | `Common.LogDir` | Log directory. |
+| `-log-dir DIR` | `Common.LogDir` | Log directory. |
 | `-logger NAME` | `Common.Logger` | Logger (`file`, `stdout`, `fout`, `fdata`, `none`). |
-| `-logLevel LEVEL` | `Common.LogLevel` | Log level (default `info`). |
+| `-log-level LEVEL` | `Common.LogLevel` | Log level (default `info`). |
 | `-hostname-override NAME` | `Common.HostnameOverride` | Hostname in logs and output (also `DTAIL_HOSTNAME_OVERRIDE`). |
 | `-color` | | Colored log output. |
 | `-pprof ADDR` | | Start a pprof HTTP server at this address. |
-| `-shutdownAfter N` | | Shut down after N seconds (for testing). |
+| `-shutdown-after N` | | Shut down after N seconds (for testing). |
 | `-version` | | Print the version and exit. |
 
 ## Read permissions

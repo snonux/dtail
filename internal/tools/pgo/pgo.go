@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -140,8 +141,38 @@ func runPGO(cfg *Config) error {
 	return nil
 }
 
+// csvWorkloadQuery is the dmap query of the profile workloads on the generated
+// CSV file. Without the logformat no line would have a status.
+const csvWorkloadQuery = "select status, count(*) group by status logformat csv"
+
+// workloadCommands are the further commands whose baseline binaries the
+// profile workload of a command runs.
+var workloadCommands = map[string][]string{
+	"dtail":   {"dserver"},
+	"dserver": {"dcat", "dgrep", "dmap"},
+}
+
+// baselineCommands returns commands with those their workloads need, each once.
+func baselineCommands(commands []string) []string {
+	var baselines []string
+	add := func(cmd string) {
+		if !slices.Contains(baselines, cmd) {
+			baselines = append(baselines, cmd)
+		}
+	}
+	for _, cmd := range commands {
+		add(cmd)
+	}
+	for _, cmd := range commands {
+		for _, needed := range workloadCommands[cmd] {
+			add(needed)
+		}
+	}
+	return baselines
+}
+
 func buildBaseline(cfg *Config) error {
-	for _, cmd := range cfg.Commands {
+	for _, cmd := range baselineCommands(cfg.Commands) {
 		if cfg.Verbose {
 			fmt.Printf("Building %s...\n", cmd)
 		}
@@ -368,7 +399,7 @@ func runSingleWorkload(cfg *Config, command, binary string, testFiles map[string
 			"-profile",
 			"-profiledir", iterProfileDir,
 			"-files", testFiles["csv"],
-			"-query", "select status, count(*) group by status")
+			"-query", csvWorkloadQuery)
 		fmt.Printf("    Command: %s %s\n", binary, strings.Join(cmd.Args[1:], " "))
 
 	case "dserver":
@@ -832,7 +863,7 @@ func serverLoadClients(testFiles map[string]string, port int, user, keyPath stri
 		{"dcat", append(append([]string{}, base...), "-files", testFiles["log"])},
 		{"dgrep", append(append([]string{}, base...), "-regex", "ERROR|WARN", "-files", testFiles["log"])},
 		{"dmap", append(append([]string{}, base...),
-			"-files", testFiles["csv"], "-query", "select status, count(*) group by status")},
+			"-files", testFiles["csv"], "-query", csvWorkloadQuery)},
 	}
 }
 
@@ -1161,6 +1192,10 @@ func comparePerformance(cfg *Config) error {
 		}
 
 		fmt.Printf("\n%s:\n", cmd)
+		if !hasBenchmark(cmd) {
+			fmt.Println("  Not compared: it needs a client and a server")
+			continue
+		}
 
 		// Run benchmark
 		fmt.Printf("  Running baseline benchmark...\n")
@@ -1183,6 +1218,15 @@ func comparePerformance(cfg *Config) error {
 	}
 
 	return nil
+}
+
+// hasBenchmark tells whether benchmarkCommand can time the command.
+func hasBenchmark(command string) bool {
+	switch command {
+	case "dcat", "dgrep", "dmap":
+		return true
+	}
+	return false
 }
 
 func benchmarkCommand(binary, command string, testFiles map[string]string) (time.Duration, error) {

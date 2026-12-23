@@ -102,7 +102,7 @@ Again, `--files` can be left out:
 % dcat --servers serverlist.txt /etc/hostname
 ```
 
-`--plain` prints the bare lines, without DTail's line prefix, and `--noColor` turns off terminal colors. Both work with `dtail`, `dcat`, `dgrep` and `dmap`.
+`--plain` prints the bare lines, without DTail's line prefix, and `--no-color` turns off terminal colors. Both work with `dtail`, `dcat`, `dgrep` and `dmap`.
 
 By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to stdout and also writes them to the daily file `~/log/YYYYMMDD.log`. The retrieved content goes to stdout only; `--log-payload` (config: `Client.LogPayload`) writes it to the log file too. `--logger stdout` logs to stdout only, `--logger file` logs everything to the file, content included (in serverless mode the content still goes to stdout), and `--logger none` writes no log. See [Client logs](client-connections.md#client-logs).
 
@@ -206,7 +206,7 @@ PROGRESS|bar=[####################]|progress%=100.0|progress=4.00GiB/4.00GiB|rat
 
 ## How to use the DTail serverless mode
 
-If you leave out the server list, the client reads local files itself: no `dserver`, no SSH, no network. Every command works this way, and `--servers serverless` (in any case, with or without surrounding whitespace) does the same explicitly. Serverless mode logs at level `warn` unless you pass another level, e.g. `--logLevel info`.
+If you leave out the server list, the client reads local files itself: no `dserver`, no SSH, no network. Every command works this way, and `--servers serverless` (in any case, with or without surrounding whitespace) does the same explicitly. Serverless mode logs at level `warn` unless you pass another level, e.g. `--log-level info`.
 
 ![serverless](images/serverless.gif "Serverless mode")
 
@@ -253,7 +253,7 @@ Jackson,Michael
 
 ```console
 % dtail /var/log/dserver/dserver.log
-% dtail --logLevel trace /var/log/dserver/dserver.log
+% dtail --log-level trace /var/log/dserver/dserver.log
 % dcat /etc/passwd
 % dgrep --regex ERROR --files /var/log/dserver/dserver.log
 % dgrep --before 10 --after 10 --max 10 --grep ERROR /var/log/dserver/dserver.log
@@ -270,9 +270,9 @@ With `--plain`, the output is the file, byte for byte, so `diff` finds no differ
 
 A server sends warnings to the client, for example about a missing file, a glob that matches more files than the server reads, or a long line it had to split. Which log level filters them depends on the mode:
 
-* `dserver`'s own `--logLevel` does not filter them. A `dserver` at `--logLevel error` or `none` still sends them in full; its level only decides what it writes to its own log.
-* In server mode, the client's `--logLevel` does not filter them either. The client prints them as output lines, `SERVER|<host>|WARN|...` by default or the bare `WARN|...` line with `--plain`. So `dcat --plain` output redirected to a file can contain them.
-* In serverless mode, the client's `--logLevel` does filter them, because the client reads the files itself and its warnings go through its own logger, which defaults to `warn` there.
+* `dserver`'s own `--log-level` does not filter them. A `dserver` at `--log-level error` or `none` still sends them in full; its level only decides what it writes to its own log.
+* In server mode, the client's `--log-level` does not filter them either. The client prints them as output lines, `SERVER|<host>|WARN|...` by default or the bare `WARN|...` line with `--plain`. So `dcat --plain` output redirected to a file can contain them.
+* In serverless mode, the client's `--log-level` does filter them, because the client reads the files itself and its warnings go through its own logger, which defaults to `warn` there.
 
 ## Exit statuses of `dcat` and `dgrep`
 
@@ -305,7 +305,7 @@ To follow a gzip file (`.gz`, `.gzip`), give its path. `dtail` waits at its end 
 To skip the question about unknown host keys (use with care):
 
 ```console
-% dcat --servers serverlist.txt --trustAllHosts /etc/hostname
+% dcat --servers serverlist.txt --trust-all-hosts /etc/hostname
 ```
 
 To connect as the SSH user `paul` instead of your local user:
@@ -384,19 +384,21 @@ See [Reload flags](interactive-query-reference.md#reload-flags) in the interacti
 
 ### Other client options
 
-An option given on the command line overrides the config file, even when it names the default value (`--port 2222`, `--logLevel info`).
+Options of several words are written with dashes, such as `--no-color`. The older spelling, `--noColor`, still works and means the same; it is the only one that DTail versions before this change know.
+
+An option given on the command line overrides the config file, even when it names the default value (`--port 2222`, `--log-level info`).
 
 | Option | Effect |
 |---|---|
 | `--cfg FILE` | Reads another config file (default `~/.config/dtail/dtail.conf`, else `~/.dtail.conf`). |
 | `--port N` | SSH port of the servers given without `:PORT` (default `2222`). |
-| `--known-hosts-path FILE`, `--trustAllHosts`, `--trustChangedHostKeys` | Control the host key check, see [Host key verification](client-connections.md#host-key-verification). |
-| `--auth-key-path FILE` (deprecated alias `--key`), `--no-auth-key`, `--agentKeyIndex N` | Select the SSH keys, see [SSH keys](client-connections.md#ssh-keys). |
+| `--known-hosts-path FILE`, `--trust-all-hosts`, `--trust-changed-host-keys` | Control the host key check, see [Host key verification](client-connections.md#host-key-verification). |
+| `--auth-key-path FILE` (deprecated alias `--key`), `--no-auth-key`, `--agent-key-index N` | Select the SSH keys, see [SSH keys](client-connections.md#ssh-keys). |
 | `--cpc N` | How many connections are dialled per CPU core at a time (default `10`); established sessions are not capped. |
 | `--hostname-override NAME` | The host name the client uses in its log lines and output. |
 | `--quiet` | Turns off the periodic connection `STATS` lines. |
 | `--progress` | Writes the read progress to stderr, see [read-progress.md](./read-progress.md). |
-| `dtail --shutdownAfter N` | Ends `dtail` after `N` seconds (default `86400`). |
+| `dtail --shutdown-after N` | Ends `dtail` after `N` seconds (default `86400`). |
 | `--timeout N` (`dtail`, `dmap`) | Asks the servers to stop reading after `N` seconds (`dtail` also ends then). |
 | `--interactive-query` (all clients), `--no-interactive` (`dtail`, `dmap`), `--control-tty DEV` (default `/dev/tty`), `--edit-mode emacs\|vi` | Set up the interactive control, see [interactive-query.md](interactive-query.md). |
-| `--logger`, `--logDir`, `--logLevel`, `--log-payload` | Choose the client's logging, see [Client logs](client-connections.md#client-logs). |
+| `--logger`, `--log-dir`, `--log-level`, `--log-payload` | Choose the client's logging, see [Client logs](client-connections.md#client-logs). |

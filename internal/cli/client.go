@@ -239,6 +239,7 @@ func (r *ClientRunner) runClientWithBrush(name string,
 }
 
 func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (config.RuntimeConfig, int, bool) {
+	BindFlagNames(r.fs)
 	printHelpAll := bindHelp(r.fs, name, deps.argv, deps.stdout)
 	if err := r.fs.Parse(deps.argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -285,6 +286,8 @@ func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (c
 			return config.RuntimeConfig{}, status, false
 		}
 	}
+	r.args.HistoryFile = runtimeCfg.Client.HistoryFilePath()
+	r.writeArgumentHints(name, deps.stderr)
 	return runtimeCfg, 0, true
 }
 

@@ -239,6 +239,7 @@ func (f *ReadFile) start(ctx context.Context, filterProcessor *filteringProcesso
 	// For tail mode, we need to handle continuous reading
 	if f.follow {
 		err = f.tailWithProcessorOptimized(truncateCtx, fd, reader, truncate, filterProcessor)
+		f.maxCountReached = err == nil && ctx.Err() == nil && filterProcessor.maxCountReached()
 	} else {
 		// For cat/grep mode, just read once
 		err = f.readWithProcessorOptimized(truncateCtx, fd, reader, truncate, filterProcessor)

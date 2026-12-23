@@ -122,6 +122,8 @@ type ReadFile struct {
 	canSkipLines bool
 	// Keep reading when the current file reaches EOF?
 	follow bool
+	// The last follow read ended because it reached its max-count limit.
+	maxCountReached bool
 	// Seek past existing data on the first successful file open?
 	seekInitialEOF bool
 	// Byte offset for the first successful file open; zero means the start.
@@ -159,7 +161,10 @@ type ReadFile struct {
 	bufferRecycleObserver func(*bytes.Buffer)
 }
 
-var _ FileReader = (*ReadFile)(nil)
+var (
+	_ FileReader     = (*ReadFile)(nil)
+	_ MaxCountReader = (*ReadFile)(nil)
+)
 
 // NewReadFile returns a reader configured for a snapshot or follow operation.
 func NewReadFile(options ReadOptions) (*ReadFile, error) {
@@ -312,6 +317,12 @@ func (f *ReadFile) FilePath() string {
 // Retry reading the file on error?
 func (f *ReadFile) Retry() bool {
 	return f.retry
+}
+
+// MaxCountReached reports whether the last read of a follow reader ended
+// because it reached its max-count limit (see MaxCountReader).
+func (f *ReadFile) MaxCountReached() bool {
+	return f.maxCountReached
 }
 
 // lineLimit returns the length a line is cut at (see LineLimit).

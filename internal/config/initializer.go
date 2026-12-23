@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mimecast/dtail/internal/color"
 	"github.com/mimecast/dtail/internal/omode"
@@ -328,6 +330,23 @@ func takesPositionalQuery(mode omode.Mode) bool {
 	return mode == omode.MapClient || mode == omode.TailClient
 }
 
+// holdsSelectClause tells whether a positional argument is a query: it holds
+// "select", in any case, followed by white space. A query written over several
+// lines has a line break or a tab there.
+func holdsSelectClause(arg string) bool {
+	rest := strings.ToLower(arg)
+	for {
+		_, after, found := strings.Cut(rest, "select")
+		if !found {
+			return false
+		}
+		if next, _ := utf8.DecodeRuneInString(after); unicode.IsSpace(next) {
+			return true
+		}
+		rest = after
+	}
+}
+
 func setupAdditionalArgs(args *Args, additionalArgs []string) {
 	// Interpret additional args as file list or as query.
 	if args.What == "" {
@@ -337,7 +356,7 @@ func setupAdditionalArgs(args *Args, additionalArgs []string) {
 			// dcat and dgrep (mode not set by their commands) it is always
 			// a file: a path such as "select me.log" is a valid one.
 			if args.QueryStr == "" && takesPositionalQuery(args.Mode) &&
-				strings.Contains(strings.ToLower(arg), "select ") {
+				holdsSelectClause(arg) {
 				args.QueryStr = arg
 				continue
 			}

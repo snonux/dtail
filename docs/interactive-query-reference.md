@@ -87,7 +87,7 @@ A command word typed without its colon (`quit`, `exit`, `help`, `show`, `fields`
 
 ### A query given as an argument
 
-A query given as a positional argument must contain `select ` to be taken as the query (`dmap 'from STATS select ...' FILE`). Otherwise `dmap` takes the argument for a file name and, having no query, opens the builder. If the files then look like a query (they start with `from`, `select`, `where`, ...), the builder says so below its banner: type the query there and name the files with `:reload --files PATH`.
+A query given as a positional argument must contain `select` followed by a blank, tab or line break to be taken as the query (`dmap 'from STATS select ...' FILE`). Otherwise `dmap` takes the argument for a file name and, having no query, opens the builder. If the files then look like a query (they start with `from`, `select`, `where`, ...), the builder says so below its banner: type the query there and name the files with `:reload --files PATH`.
 
 ### `--interactive-query` and `--no-interactive`
 
@@ -256,6 +256,12 @@ Enter runs the line in either mode. Keys that the editor itself handles work in 
 
 With the [status bar](#the-screen) the input row always starts with `> `. In the plain display with the line editor, a line started while the output is paused shows the prompt `dtail> `: after an explicit pause, and when `:help` or `:fields` kept the output paused. A line started while the output runs has no prompt, as streaming lines and a prompt would overwrite each other. The prompt of a line does not change while you type it, so a pause for typing, which starts with the line's first key, shows the hint line instead. With colors, the prompt is painted unless the terminal is narrower than the painted prompt has characters, escape sequences included (25 with the default theme). The line editor would then count the cursor one column off, so such a terminal shows the prompt without color.
 
+### History
+
+Up and Down recall earlier lines, also those of earlier sessions. The lines you enter are kept in `~/.local/state/dtail/history` (`$XDG_STATE_HOME/dtail/history` if that is set), which only you can read. All clients share it: a query entered in the query builder of `dmap` comes back as `:query ...` in `dtail`, and lines a client does not understand are left out. The file is cut to its latest 1000 lines when it grows beyond 256 KiB.
+
+To keep no history file, set `"HistoryDisable": true` in the `Client` section of the config file. Up and Down then recall the lines of the running session only. A client with `--control json` neither reads nor writes the file.
+
 ## Pausing the output
 
 Press Enter on an empty line to pause the output, so that you can type a command without log lines scrolling over it. The client prints `output paused, press Enter to resume or type a command` and the help text. Press Enter on an empty line again to resume; nothing else has to be typed.
@@ -286,7 +292,7 @@ A pause right at the start of a session, before the client has read a server's a
 
 ## Colors
 
-With the line editor and terminal colors enabled (the default; `--noColor`, `--plain` and `Client.TermColorsEnable: false` turn them off), the control output is colored: messages, the headings, commands and examples of `:help`, the keys and values of `:show`, the headings, fields and sample values of `:fields`, the prompt and the Tab listings, whose names are painted by kind (keywords, fields, `$variables`, functions, operators, values, tables, paths, directories).
+With the line editor and terminal colors enabled (the default; `--no-color`, `--plain` and `Client.TermColorsEnable: false` turn them off), the control output is colored: messages, the headings, commands and examples of `:help`, the keys and values of `:show`, the headings, fields and sample values of `:fields`, the prompt and the Tab listings, whose names are painted by kind (keywords, fields, `$variables`, functions, operators, values, tables, paths, directories).
 
 MapReduce queries are highlighted with the same styles, by what the query parser reads each word as: the query of `:show`, the query echoed after an applied `:reload` or `:query`, and the query printed above every MapReduce result table (also outside interactive mode). That last one is highlighted only when stdout is a terminal and no payload goes to a log file; piped output and log files get it as one run of text in the `Client.TermColors.MaprTable.RawQuery*` colors, so that `grep 'from STATS select' out` finds it. A word the parser rejects stays unpainted.
 

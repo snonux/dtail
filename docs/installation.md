@@ -92,7 +92,7 @@ Review these settings in `/etc/dserver/dtail.json` before the first start. The [
 
 | Key | Example config | What to decide |
 | --- | --- | --- |
-| `Server.SSHBindAddress` | `0.0.0.0` | Listens on every local IPv4 address. Set one address of the host to listen only there (or start with `-bindAddress ADDR`). |
+| `Server.SSHBindAddress` | `0.0.0.0` | Listens on every local IPv4 address. Set one address of the host to listen only there (or start with `-bind-address ADDR`). |
 | `Common.SSHPort` | `2222` | The port clients connect to. |
 | `Server.Permissions` | everything readable | Which files each user may read. The example lists sample users; replace them. |
 | `Server.MaxConnections` | `50` | Concurrent connections (built-in default `10`). |
@@ -174,7 +174,7 @@ Run the Nagios check [check_dserver.sh](../examples/check_dserver.sh.example) lo
 OK: All fine at localhost:2222 :-)
 ```
 
-The script runs `/usr/local/bin/dtailhealth --server localhost:2222`. Its exit status is `0` (OK), `1` (WARNING, for example when `--server` is missing) or `2` (CRITICAL), as Nagios expects. `dtailhealth` trusts unknown host keys without asking. A server whose host key has changed is CRITICAL unless you pass `--trustChangedHostKeys`.
+The script runs `/usr/local/bin/dtailhealth --server localhost:2222` (`dtailhealth localhost:2222` and `--servers` work too). Its exit status is `0` (OK), `1` (WARNING, for example when `--server` is missing) or `2` (CRITICAL), as Nagios expects. `dtailhealth` trusts unknown host keys without asking. A server whose host key has changed is CRITICAL unless you pass `--trust-changed-host-keys`.
 
 # Upgrade it
 

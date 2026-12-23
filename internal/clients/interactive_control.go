@@ -314,6 +314,9 @@ func (c *baseClient) writeApplied(tty io.Writer, message, outcome string) error 
 		answers.d.mark(c.workload())
 	}
 	answers.d.say("changed")
+	if hint := c.unknownTableHint(); hint != "" {
+		answers.d.add(answers.styled.hint(hint), 0)
+	}
 	if outcome = strings.TrimSpace(outcome); outcome != "" {
 		answers.d.add(outcome, dockNoticeTime)
 	}

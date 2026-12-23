@@ -15,6 +15,7 @@ Without `--cfg`, clients read `~/.config/dtail/dtail.conf`, else `~/.dtail.conf`
 | `Client.AuthKeyPath`, `Client.AuthKeyDisable` | Fast reconnect key / off switch. |
 | `Client.LogPayload` | Tee payload into the daily log file. |
 | `Client.EditMode` | `emacs` (default) or `vi` line editing. |
+| `Client.HistoryDisable` | `true` keeps no history file of interactive input (`~/.local/state/dtail/history`). |
 | `Client.StatusBarDisable` | `true` keeps interactive sessions from drawing the status bar and input row at the bottom of the terminal. |
 | `Client.TermColorsEnable`, `Client.TermColors` (incl. `.Interactive`) | Colors; unset keys keep defaults. |
 
@@ -33,7 +34,7 @@ After every SSH login the client sends `AUTHKEY <pubkey>` (the `.pub` next to th
 
 ## Host keys
 
-- Unknown hosts are collected and asked about in one terminal question (`y=yes,a=all,n=no,d=details`), about 2 s after the last handshake, then written to `known_hosts` (`--known-hosts-path` or `Client.KnownHostsPath`; default `~/.ssh/known_hosts`).
+- Unknown hosts are collected and asked about in one terminal question with the SHA256 fingerprints of the keys (`y=yes,a=all,n=no,d=details`), about 2 s after the last handshake, then written to `known_hosts` (`--known-hosts-path` or `Client.KnownHostsPath`; default `~/.ssh/known_hosts`).
 - `--trustAllHosts`: trust and add unknown hosts without asking (no 2 s wait). Only when the user accepts that decision.
 - A **changed** key is refused with `HOST KEY CHANGED` in every mode, including `--trustAllHosts`; remove the stale `known_hosts` entry, or add `--trustChangedHostKeys` (all clients and `dtailhealth`) to accept and replace it. `@revoked` keys are never trusted.
 - Scheduled/continuous jobs use their own auth and no `known_hosts`.

@@ -172,6 +172,10 @@ type ClientConfig struct {
 	// builder from drawing the status bar and input row at the bottom of
 	// the terminal; --plain does too.
 	StatusBarDisable bool `json:",omitempty"`
+	// HistoryDisable keeps the interactive clients and dmap's query builder
+	// from remembering the lines entered in a file (HistoryFilePath) for
+	// later sessions, and from reading it.
+	HistoryDisable bool `json:",omitempty"`
 }
 
 // The editing modes of the interactive line editor (ClientConfig.EditMode).
@@ -335,4 +339,23 @@ func defaultAuthKeyPath() string {
 	}
 
 	return filepath.Join(homeDir, ".ssh", "id_rsa")
+}
+
+// HistoryFilePath returns the file that keeps the lines entered in
+// interactive sessions, $XDG_STATE_HOME/dtail/history or
+// ~/.local/state/dtail/history, and "" with HistoryDisable or without a
+// home directory.
+func (c *ClientConfig) HistoryFilePath() string {
+	if c == nil || c.HistoryDisable {
+		return ""
+	}
+	state := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(state) {
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		state = filepath.Join(homeDir, ".local", "state")
+	}
+	return filepath.Join(state, "dtail", "history")
 }

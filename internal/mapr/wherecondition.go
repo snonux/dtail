@@ -124,7 +124,9 @@ func makeWhereConditions(tokens []token) (where []whereCondition, err error) {
 			return nil, err
 		}
 		where = append(where, wc)
-		tokens = tokensConsumeOptional(tokens, "and")
+		if len(tokens) > 0 && isBareWord(tokens[0], "and") {
+			tokens = tokens[1:]
+		}
 	}
 	return where, nil
 }

@@ -446,6 +446,12 @@ func (fp *filteringProcessor) processOwnedLine(rawLine *bytes.Buffer, lineNum ui
 // finishContextMatch advances query state only after a successful emission.
 // With max+after, the legacy stop boundary is the NEXT match, even if the
 // requested trailing context ended earlier. Both input paths preserve it.
+// maxCountReached reports whether as many lines matched as the max-count limit
+// allows.
+func (fp *filteringProcessor) maxCountReached() bool {
+	return fp.ltx.MaxCount > 0 && fp.maxCount >= fp.ltx.MaxCount
+}
+
 func (fp *filteringProcessor) finishContextMatch() error {
 	// Update max count
 	if fp.ltx.MaxCount > 0 {
