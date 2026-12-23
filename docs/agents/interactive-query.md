@@ -16,6 +16,10 @@ Interactive query control is opt-in on the client with `--interactive-query`, ex
 - `writeApplied` marks an applied change in the output (`dock.mark`). For files that are read once the mark is written before the change is sent (`markNext`), as their lines can arrive before the last server confirmed; `dtail` still gets lines of the old workload until then and marks afterwards.
 - Tests: `interactive_dock_test.go` runs the dock against a small terminal emulator (`testScreen`), `integrationtests/interactive_dock_test.go` runs every client on a sized PTY.
 
+**The history file** (`internal/clients/interactive_history.go`, `Args.HistoryFile`, set by the command line layer from `ClientConfig.HistoryFilePath`, so tests and the JSON control channel do not use it): every entry added to a line editor's `controlHistory` is appended at once. A new editor starts with `editorHistory`: the lines of this process, else those of the file that parse in this client, a query with or without `:query` as the client takes it. Answers to the host key question never get there.
+
+**Flag names** (`internal/cli/flagnames.go`): `BindFlagNames` gives every flag with capitals a dashed second name (`--no-color` for `--noColor`), and `FlagWasSet` knows both. Bind new flags with dashes. The help and the user documentation show the dashed names; error texts and the skill keep the old ones, which every version knows.
+
 **Hints for a call that lacks something** (`internal/cli/hints.go`, `argumentHints`): missing files, and on a terminal a `dgrep` without a pattern, are named on stderr. They change neither stdout nor the exit status, so scripts keep working. `unknownTableHint` does the same in the panel for a query on a table the probes did not find.
 
 **Command line help** (`internal/cli/help.go`): `-h` prints the client's `helpPage` to stdout, `--help-all` every flag, and a wrong flag is answered with the error and a pointer to both. A new flag most users need goes on the page; `TestHelpNamesOnlyExistingFlags` (integration) checks the pages against the binaries.

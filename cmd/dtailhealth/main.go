@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,7 +55,9 @@ func run() int {
 	flag.StringVar(&args.Logger, "logger", "",
 		"Logger name (default "+config.DefaultHealthCheckLogger+"; Common.Logger from the config file is ignored)")
 	flag.StringVar(&args.LogLevel, "logLevel", "none", "Log level")
-	flag.StringVar(&args.ServersStr, "server", "", "Remote server to connect")
+	const serverHelp = "Server to check, HOST[:PORT]; several separated by commas (or given without a flag)"
+	flag.StringVar(&args.ServersStr, "server", "", serverHelp)
+	flag.StringVar(&args.ServersStr, "servers", "", "Same as --server")
 	// Kept for compatibility only: the health client never registers an
 	// auth key (clients.NewHealthClient), so this flag changes
 	// nothing; NoAuthKey is set below whatever it says.
@@ -63,7 +66,11 @@ func run() int {
 	flag.BoolVar(&args.TrustChangedHostKeys, "trustChangedHostKeys", false,
 		"Also trust a server whose host key differs from the one in known_hosts and replace its entry (refused otherwise)")
 	flag.StringVar(&pprof, "pprof", "", "Start PProf server this address")
+	cli.BindFlagNames(flag.CommandLine)
 	flag.Parse()
+	if args.ServersStr == "" {
+		args.ServersStr = strings.Join(flag.Args(), ",")
+	}
 
 	if displayVersion {
 		cli.PrintVersion(false)

@@ -62,7 +62,7 @@ func (d *InteractiveDefault) Resolve(fs *flag.FlagSet, args *config.Args) {
 		args.InteractiveQuery = false
 		return
 	}
-	if flagWasSet(fs, interactiveQueryFlag) {
+	if FlagWasSet(fs, interactiveQueryFlag) {
 		return
 	}
 	args.InteractiveQuery = d.onTerminal() && d.controlTTYUsable(args.ControlTTYPath)
@@ -112,21 +112,10 @@ func (d *InteractiveDefault) ResolveQueryBuilder(fs *flag.FlagSet, args *config.
 	if strings.TrimSpace(args.QueryStr) != "" {
 		return false
 	}
-	if flagWasSet(fs, interactiveQueryFlag) {
+	if FlagWasSet(fs, interactiveQueryFlag) {
 		return args.InteractiveQuery
 	}
 	return d.onTerminal() && d.controlTTYUsable(args.ControlTTYPath)
-}
-
-// flagWasSet reports whether name was given on the command line.
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			set = true
-		}
-	})
-	return set
 }
 
 // stdioIsTerminal reports whether both stdin and stdout are terminals.

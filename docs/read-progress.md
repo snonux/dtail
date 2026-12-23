@@ -25,7 +25,7 @@ Where the line above is not shown and at least one server reports progress, the 
 CLIENT|workstation01|INFO|STATS:STATS|bar=[######--------------]|bytes=1288490188|cgocalls=0|connected=2|connected%=100|cpu=8|eta=35s|files=3/10|goroutines=31|new=0|progress=1.20GiB/4.00GiB|progress%=30.0|rate=85.30MiB/s|reporting=2/2|servers=2|throttle=0|total=4294967296
 ```
 
-`--quiet` and `--plain` turn the `STATS` lines off. Serverless mode logs at level `warn` by default, so add `--logLevel info` to see them there. The statistics printed when you press Ctrl-C include the progress fields too.
+`--quiet` and `--plain` turn the `STATS` lines off. Serverless mode logs at level `warn` by default, so add `--log-level info` to see them there. The statistics printed when you press Ctrl-C include the progress fields too.
 
 ## On stderr with `--progress`
 

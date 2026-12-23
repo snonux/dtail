@@ -95,6 +95,9 @@ type Args struct {
 	// the progress fields of the STATS lines (--progress). The client never
 	// sends it: servers report progress to every client.
 	Progress bool
+	// HistoryFile is where the line editor keeps the lines entered, for
+	// later sessions; empty for nowhere (HistoryFilePath).
+	HistoryFile string
 	// QueryBuilder marks the arguments of dmap's query builder (set by
 	// clients.NewQueryBuilderClient, never by a flag): the session holds
 	// no workload and the query is still to be entered.

@@ -4,7 +4,7 @@ Applies when the control TTY is a terminal; a non-terminal control TTY reads pla
 
 ## Keys
 
-- Emacs-style editing by default; Up/Down recall history; Ctrl-C clears the line where the status bar is shown, and on an empty line prints statistics, twice exits (in the plain display it always does the latter); Ctrl-L redraws, Ctrl-S/Ctrl-Q pause and resume; lines are at most 4095 characters.
+- Emacs-style editing by default; Up/Down recall history, also of earlier sessions (`~/.local/state/dtail/history`, off with `Client.HistoryDisable`); Ctrl-C clears the line where the status bar is shown, and on an empty line prints statistics, twice exits (in the plain display it always does the latter); Ctrl-L redraws, Ctrl-S/Ctrl-Q pause and resume; lines are at most 4095 characters.
 - `--edit-mode vi` (or `Client.EditMode: "vi"`): every line starts in insert mode, Esc enters normal mode (motions with counts, `d`/`c`/`y`, `x X D C s S Y`, `i a I A`, `r ~ p P`, `u`/Ctrl-R, `k`/`j` history). The cursor shape shows the mode.
 - Alt-E or Alt-V opens the line in `$VISUAL`/`$EDITOR`/`vi`; the saved text (line breaks as blanks) comes back to be entered.
 - Bracketed paste: pasted text is inserted as typed text; a pasted line ending in a line break runs.
