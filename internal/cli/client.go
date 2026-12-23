@@ -285,6 +285,7 @@ func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (c
 			return config.RuntimeConfig{}, status, false
 		}
 	}
+	r.writeArgumentHints(name, deps.stderr)
 	return runtimeCfg, 0, true
 }
 

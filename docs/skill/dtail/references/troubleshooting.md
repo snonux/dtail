@@ -6,6 +6,8 @@
 | `dmap` waits for input / shows `query>` | Started without `--query` on a terminal: query builder | Always pass `--query`; add `--no-interactive`. |
 | `dmap` exits 1: `no mapreduce query specified` | No query, no terminal | Pass `--query '...'`. |
 | `dtail` never ends | Follow mode | `--shutdownAfter SECONDS`, or use `dgrep`/`dcat` for past data. |
+| `no files given, name them with --files PATH` on stderr | Neither `--files` nor a path argument nor data on stdin. |
+| `dgrep: no --grep REGEX given` on stderr (terminal only) | The pattern is a flag: `dgrep --grep ERROR --files PATH`; arguments behind the flags are files. |
 | No progress shown, or final line `reporting=0/N` | `--quiet`/`--plain` drop the STATS fields; dservers older than the progress report send none; no file was read (none matched or none permitted); `dtail` follow and `journal:`/stdin reads are not counted | Add `--progress` (stderr); upgrade dserver; check the exit status and WARN lines for failed reads. |
 | Interactive prompt/pause in an agent run | `dtail` is interactive on a terminal | `--no-interactive`, or run without a TTY. |
 | Query result is one empty group, or no rows | A bareword written as `$field` (no value; the client warns `... is not a known variable ... did you mean bareword ...`) | Write dynamic `key=value` fields without `$`. |
