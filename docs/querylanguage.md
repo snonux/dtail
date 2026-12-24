@@ -281,6 +281,7 @@ A non-cumulative result does not hold exactly one interval's lines, as lines can
 
 * Several group fields form a tuple: `("x,y", "z")` and `("x", "y,z")` are different groups. Internally, compound keys escape commas and percent signs. The selected values are unchanged, but tied rows may come out in a different order.
 * The character `∥` (U+2225) separates the parts of a result on the wire. In group keys and in `last()` and `len()` values (plain select fields included) it is replaced by `||`.
+* Field names may contain `∥` and `≔` (U+2254, which separates names from values on the wire), e.g. as csv column names. They are escaped on the wire and shown unchanged. This needs a client and a dserver which both have this escaping; with an older one on either side such a field stays empty (or `0`), and an older dserver can also have its value put into another selected field named like a part of it.
 
 ### Interactive sessions
 

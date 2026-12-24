@@ -116,3 +116,23 @@ func TestAggregateLastRepeatedValueDoesNotAllocate(t *testing.T) {
 		t.Errorf("expected changed value to be stored, got %q", set.SValues["host"])
 	}
 }
+
+// Field names holding a wire delimiter are escaped in the message's keys;
+// all other keys must stay byte for byte what older versions send and expect.
+func TestSerializedKey(t *testing.T) {
+	for storage, want := range map[string]string{
+		"count($time)": "count($time)",
+		"a||b":         "a||b",
+		"a∦≕b":         "a∦≕b",
+		"a≔b":          `a"kb`,
+		"a∥b":          `a"pb`,
+		"sum(≔a∥∥)":    `sum("ka"p"p)`,
+	} {
+		if got := SerializedKey(storage); got != want {
+			t.Errorf("SerializedKey(%q) = %q, want %q", storage, got, want)
+		}
+		if got := AvgCountKey(storage); got != want+`"count` {
+			t.Errorf("AvgCountKey(%q) = %q, want %q", storage, got, want+`"count`)
+		}
+	}
+}

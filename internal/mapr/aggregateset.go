@@ -18,6 +18,16 @@ import (
 // so the count key never collides with the storage key of a selected field.
 const avgCountSuffix = "\"count"
 
+// serializedPartEscape and serializedKVEscape stand in for
+// protocol.AggregateDelimiter and protocol.AggregateKVDelimiter within a wire
+// key (see SerializedKey). Like avgCountSuffix they start with a double quote,
+// which no select storage key can contain, and the letters after it differ, so
+// two different storage keys (or a count key) never share a wire key.
+const (
+	serializedPartEscape = "\"p"
+	serializedKVEscape   = "\"k"
+)
+
 // AggregateSet represents aggregated key/value pairs from the
 // MAPREDUCE log lines. These could be either string values or float
 // values.
@@ -51,10 +61,29 @@ func (s *AggregateSet) String() string {
 		s.Samples, s.FValues, s.SValues, s.ValueCounts)
 }
 
+// SerializedKey returns the key under which a serialized set carries the value
+// of storage: storage itself, with the delimiters of the wire format escaped.
+// A field name may hold them (e.g. a csv header a≔b); written as it is, the
+// client cut the key there, which lost the value or gave it to another
+// selected field (a). Unlike the replacement in values (sanitizeSerialized)
+// the escape must keep different names apart, hence serializedPartEscape and
+// serializedKVEscape. The client looks up the escaped key and shows the name
+// as it is, so nothing is unescaped. Keys without a delimiter, i.e. practically
+// all, are returned as they are and work with every client and server version.
+func SerializedKey(storage string) string {
+	if strings.Contains(storage, protocol.AggregateDelimiter) {
+		storage = strings.ReplaceAll(storage, protocol.AggregateDelimiter, serializedPartEscape)
+	}
+	if strings.Contains(storage, protocol.AggregateKVDelimiter) {
+		storage = strings.ReplaceAll(storage, protocol.AggregateKVDelimiter, serializedKVEscape)
+	}
+	return storage
+}
+
 // AvgCountKey returns the key under which a serialized set carries the number
 // of values the avg() sum of storage holds (ValueCounts[storage]).
 func AvgCountKey(storage string) string {
-	return storage + avgCountSuffix
+	return SerializedKey(storage) + avgCountSuffix
 }
 
 // Merge one aggregate set into this one. set is treated as the newer of the
@@ -139,8 +168,9 @@ func (s *AggregateSet) Serialize(ctx context.Context, groupKey string, ch chan<-
 const serializedDelimiterReplacement = "||"
 
 // sanitizeSerialized returns value without protocol.AggregateDelimiter. The
-// wire format has no escaping, so log content containing the delimiter would
-// otherwise end the value early and have its rest parsed as further fields:
+// wire format has no escaping of values, so log content containing the
+// delimiter would otherwise end the value early and have its rest parsed as
+// further fields:
 // a group key with it lost the whole group ("unable to parse sample count"),
 // and a last()/len() value with it could overwrite any numeric column of its
 // row. The replacement is one-way (the value shows "||" for the delimiter),
@@ -154,10 +184,10 @@ func sanitizeSerialized(value string) string {
 }
 
 // writeSerializedField appends one key/value pair of a serialized set. The
-// key is written as storage followed by suffix, so that the avg() count key
-// (AvgCountKey) needs no string of its own.
+// key is written as SerializedKey(storage) followed by suffix, so that the
+// avg() count key (AvgCountKey) needs no string of its own.
 func writeSerializedField(sb *strings.Builder, storage, suffix, value string) {
-	sb.WriteString(storage)
+	sb.WriteString(SerializedKey(storage))
 	sb.WriteString(suffix)
 	sb.WriteString(protocol.AggregateKVDelimiter)
 	sb.WriteString(value)
