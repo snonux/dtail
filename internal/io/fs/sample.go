@@ -81,10 +81,12 @@ type Sample struct {
 	// terminator (a bare CR stays, as the whitespace-preserving MapReduce
 	// parsers expect).
 	Lines []string
-	// FirstLine is the first line of the file (without terminator, cut at
-	// MaxLineLength and at WindowBytes) when Lines do not start with it, i.e.
-	// a tail sample whose window starts past offset 0 or whose limits
-	// evicted the first line of a window starting at 0. Formats whose first
+	// FirstLine is the first line of the file that is not blank (without
+	// terminator, cut at MaxLineLength and at WindowBytes) when Lines do not
+	// hold it, i.e. a tail sample whose window starts behind it or whose
+	// limits evicted it. It is empty when the first WindowBytes of the file
+	// hold blank lines only. Blank lines do not count, as the csv parser
+	// skips them in front of its header. Formats whose first
 	// line is a header (csv) need it to name the fields of Lines: the caller
 	// puts it in front of Lines for them. It does not count towards the
 	// limits of Lines.
@@ -107,10 +109,11 @@ type SampleCollector struct {
 	// lines before it were evicted and are compacted away now and then.
 	head  int
 	bytes int64
-	// added counts the calls of Add.
-	added int
-	// missedFirst is set once Lines no longer start with the first line
-	// added: it was evicted, or options.Keep rejected it.
+	// seenFirst is set once a line that is not blank was added: the first
+	// line in the sense of Sample.FirstLine.
+	seenFirst bool
+	// missedFirst is set once Lines lack that first line: it was evicted, or
+	// options.Keep rejected it.
 	missedFirst bool
 }
 
@@ -141,14 +144,13 @@ func NewSampleCollector(options SampleOptions, keepLast bool) *SampleCollector {
 // last lines always returns true and evicts its oldest lines to make room.
 func (c *SampleCollector) Add(line []byte) bool {
 	line = trimLineTerminator(line)
-	c.added++
+	isFirst := !c.seenFirst && len(line) > 0
+	c.seenFirst = c.seenFirst || isFirst
 	if c.observe != nil {
 		c.observe(line)
 	}
 	if c.keep != nil && !c.keep(line) {
-		if c.added == 1 {
-			c.missedFirst = true
-		}
+		c.missedFirst = c.missedFirst || isFirst
 		return true
 	}
 	size := int64(len(line))
@@ -227,8 +229,8 @@ func SampleFile(ctx context.Context, target ValidatedReadTarget, path string,
 // at the beginning of the file or of a line, since it is a partial one. A
 // last line without a newline is kept, as a cat read keeps it. A line longer
 // than the window therefore yields no line at all. When the window starts
-// past offset 0, or the limits evicted (or Keep rejected) the file's first
-// line, FirstLine holds the first line of the file (see Sample).
+// behind the file's first line that is not blank, or the limits evicted (or
+// Keep rejected) it, FirstLine holds it (see Sample).
 // The window is streamed through a buffer of bounded size, so a large
 // ScanBytes costs reads, not memory. The file is read with ReadAt, so its
 // offset does not change.
@@ -242,27 +244,31 @@ func SampleTail(ctx context.Context, file *os.File, options SampleOptions) (Samp
 		return Sample{}, err
 	}
 
-	var sample Sample
 	limit := LineLimit(options.MaxLineLength)
+	var beforeWindow string
+	var offset int64
 	if start > 0 {
-		if sample.FirstLine, err = readFirstLine(file, options.WindowBytes, limit); err != nil {
+		if beforeWindow, offset, err = readFirstLine(file, options.WindowBytes, limit); err != nil {
 			return Sample{}, err
 		}
-		sample.HasFirstLine = true
 	}
 	collector := NewSampleCollector(options, true)
 	firstToken, err := scanSampleLines(ctx, reader, limit, collector, 0)
 	if err != nil {
 		return Sample{}, err
 	}
-	sample.Lines = collector.Lines()
-	// A window starting at offset 0 holds the first line, but the limits
-	// may have evicted it (a file of more than MaxLines short lines), or
-	// Keep rejected it: it is returned separately then too, as the window
-	// held it whole or cut at MaxLineLength like readFirstLine cuts it.
-	if start == 0 && collector.missedFirst {
-		sample.FirstLine = firstToken
-		sample.HasFirstLine = true
+	sample := Sample{Lines: collector.Lines()}
+	switch {
+	case offset < start:
+		sample.FirstLine, sample.HasFirstLine = beforeWindow, true
+	case collector.missedFirst:
+		// The window held the first line, as it starts at offset 0 or in the
+		// blank lines in front of it, but the limits evicted it (a file of
+		// more than MaxLines short lines), or Keep rejected it: it is
+		// returned separately then too, whole or cut at MaxLineLength like
+		// readFirstLine cuts it. While the window's lines hold it, it is not:
+		// a csv probe would take the second one for a row.
+		sample.FirstLine, sample.HasFirstLine = firstToken, true
 	}
 	return sample, nil
 }
@@ -288,8 +294,8 @@ func SampleHead(ctx context.Context, reader io.Reader, options SampleOptions) (S
 // scanSampleLines scans the lines of reader, cut at limit bytes with
 // SplitLine, into collector until the input ends, ctx is done, the
 // collector is full or (bound > 0) bound bytes of lines were scanned. It
-// returns the first line scanned, without its terminator, for
-// Sample.FirstLine.
+// returns the first line scanned that is not blank, without its terminator,
+// for Sample.FirstLine.
 func scanSampleLines(ctx context.Context, reader io.Reader, limit int, collector *SampleCollector,
 	bound int64) (string, error) {
 
@@ -312,8 +318,8 @@ func scanSampleLines(ctx context.Context, reader io.Reader, limit int, collector
 			break
 		}
 		token := scanner.Bytes()
-		if collector.added == 0 {
-			first = string(trimLineTerminator(token))
+		if !collector.seenFirst {
+			first = string(trimLineTerminator(token)) // Empty while lines are blank.
 		}
 		if !collector.Add(token) {
 			break
@@ -332,9 +338,10 @@ func scanSampleLines(ctx context.Context, reader io.Reader, limit int, collector
 func (c *SampleCollector) evict() {
 	for c.head < len(c.lines) && (len(c.lines)-c.head > c.maxLines || c.bytes > c.maxBytes) {
 		c.bytes -= int64(len(c.lines[c.head]))
+		// With any line that is not blank the first such line is gone.
+		c.missedFirst = c.missedFirst || c.lines[c.head] != ""
 		c.lines[c.head] = ""
 		c.head++
-		c.missedFirst = true
 	}
 	if c.head > c.maxLines {
 		c.lines = append(c.lines[:0], c.lines[c.head:]...)
@@ -396,11 +403,12 @@ func (o SampleOptions) headScanBound() int64 {
 	return SampleHeadScanFactor * o.WindowBytes
 }
 
-// readFirstLine returns the first line of file without its terminator, read
-// from at most window bytes at offset 0 and cut at limit bytes, like the
-// first piece of a line cut with SplitLine. A first line longer than the
-// window is cut at the window.
-func readFirstLine(file *os.File, window int64, limit int) (string, error) {
+// readFirstLine returns the first line of file that is not blank, without its
+// terminator, and its offset. The line starts within the first window bytes
+// (else it is empty, at offset 0), is read from at most window bytes and cut at
+// limit bytes, like the first piece of a line cut with SplitLine. A line
+// longer than the window is cut at the window.
+func readFirstLine(file *os.File, window int64, limit int) (string, int64, error) {
 	size := window
 	if int64(limit) < window {
 		// One byte more, to see whether a line of exactly limit bytes ends
@@ -408,12 +416,33 @@ func readFirstLine(file *os.File, window int64, limit int) (string, error) {
 		size = int64(limit) + 1
 	}
 	data := make([]byte, size)
-	n, err := file.ReadAt(data, 0)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", fmt.Errorf("read first line of sample file: %w", err)
+	for offset := int64(0); offset < window; {
+		n, err := file.ReadAt(data, offset)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", 0, fmt.Errorf("read first line of sample file: %w", err)
+		}
+		blank := leadingBlankBytes(data[:n])
+		if blank == 0 {
+			_, token, _ := SplitLine(data[:n], true, limit)
+			return string(trimLineTerminator(token)), offset, nil
+		}
+		// Read again behind the blank lines, so that the line found is only
+		// cut where it would be without them.
+		offset += int64(blank)
 	}
-	_, token, _ := SplitLine(data[:n], true, limit)
-	return string(trimLineTerminator(token)), nil
+	return "", 0, nil
+}
+
+// leadingBlankBytes returns the length of the blank lines data starts with.
+func leadingBlankBytes(data []byte) int {
+	blank := 0
+	for line := range bytes.Lines(data) {
+		if !isBlankLine(line) {
+			break
+		}
+		blank += len(line)
+	}
+	return blank
 }
 
 // trimLineTerminator removes a trailing LF or CRLF from line.

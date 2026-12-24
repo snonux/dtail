@@ -36,8 +36,8 @@ var _ line.Processor = collectorProcessor{}
 //     default, or options.ScanBytes, the partial first line dropped), a
 //     gzip or zstd file (chosen by
 //     the suffix of path, as for a read command) at its beginning. A tail
-//     sample also returns the file's first line (fs.Sample.FirstLine) when
-//     its lines do not start with it, which the caller puts in front of the
+//     sample also returns the file's first line that is not blank
+//     (fs.Sample.FirstLine) when its lines lack it, which the caller puts in front of the
 //     lines (the probe command does so for every format), as the csv parser
 //     and probe take a source's first line as its header.
 //   - A journal target ("journal:unit") is sampled with journalctl -n

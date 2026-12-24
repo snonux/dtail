@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,16 +198,22 @@ func TestProbeAnswersFieldsOfTheDefaultFormat(t *testing.T) {
 // file whose first line is not among the sampled lines still names the csv
 // fields: the sampler's FirstLine is put in front of the sample. That is a
 // file larger than the sample window, or one of more lines than a sample
-// keeps.
+// keeps. Blank lines in front of the header, which the csv parser skips, do
+// not count as the first line.
 func TestProbeKeepsTheCSVHeaderOfALargeFile(t *testing.T) {
-	for name, row := range map[string]string{
-		"larger than the window": "1,2," + strings.Repeat("x", 100),
-		"more lines than kept":   "1,2,3",
+	for name, test := range map[string]struct {
+		row   string
+		blank []string
+	}{
+		"larger than the window":              {row: "1,2," + strings.Repeat("x", 100)},
+		"more lines than kept":                {row: "1,2,3"},
+		"larger than the window, blank lines": {row: "1,2," + strings.Repeat("x", 100), blank: []string{"", "\r"}},
+		"more lines than kept, blank lines":   {row: "1,2,3", blank: []string{"", "\r"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			lines := []string{"alpha,beta,gamma"}
+			lines := append(slices.Clone(test.blank), "alpha,beta,gamma")
 			for len(lines) < 4000 {
-				lines = append(lines, row)
+				lines = append(lines, test.row)
 			}
 			file := writeProbeTestFile(t, t.TempDir(), "big.csv", lines...)
 			handler := newProbeTestHandler(t, []string{"readfiles:.*"}, nil)

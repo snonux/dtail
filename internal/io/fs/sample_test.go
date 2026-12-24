@@ -146,6 +146,49 @@ func tailSampleCases() []sampleCase {
 			content: "\n\nz\n",
 			want:    Sample{Lines: []string{"", "", "z"}},
 		},
+		// Blank lines in front of a csv header are not the first line.
+		{
+			name:    "first line after blank lines, before the window",
+			content: "\n\r\nheader\n" + numberedLines(1, 20),
+			options: SampleOptions{WindowBytes: 40},
+			want:    Sample{Lines: numberedSample(17, 20), FirstLine: "header", HasFirstLine: true},
+		},
+		{
+			// One read of the first line is 6 bytes here, less than the
+			// blank lines, whose last CRLF it splits.
+			name:    "first line after more blank lines than one read",
+			content: "\n\n\n\n\n\r\n\nh,e,a,d\n" + numberedLines(1, 20),
+			options: SampleOptions{WindowBytes: 18, MaxLineLength: 5},
+			want: Sample{Lines: []string{"line-", "019", "line-", "020"},
+				FirstLine: "h,e,a", HasFirstLine: true},
+		},
+		{
+			name:    "first line after blank lines evicted by MaxLines",
+			content: "\n\nheader\n" + numberedLines(1, 20),
+			options: SampleOptions{MaxLines: 3},
+			want:    Sample{Lines: numberedSample(18, 20), FirstLine: "header", HasFirstLine: true},
+		},
+		{
+			// Returned separately too, the header would be a data row.
+			name:    "only blank lines evicted, the first line kept",
+			content: "\n\nheader\nrow\n",
+			options: SampleOptions{MaxLines: 2},
+			want:    Sample{Lines: []string{"header", "row"}},
+		},
+		{
+			name:    "window starting in the blank lines holds the first line",
+			content: strings.Repeat("\n", 30) + "header\nrow\n",
+			options: SampleOptions{WindowBytes: 40, MaxLines: 3},
+			want:    Sample{Lines: []string{"", "header", "row"}},
+		},
+		{
+			// Bounded as every sample read: the header is not searched for
+			// past WindowBytes.
+			name:    "more blank lines than the window",
+			content: strings.Repeat("\n", 50) + "header\n" + numberedLines(1, 20),
+			options: SampleOptions{WindowBytes: 40},
+			want:    Sample{Lines: numberedSample(17, 20), HasFirstLine: true},
+		},
 	}
 }
 

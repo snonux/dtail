@@ -91,7 +91,7 @@ At most `protocol.ProbeMaxFiles` (8) files are sampled per request, counted over
 - a compressed file: its first 500 lines;
 - a journal target: `journalctl -n 500`.
 
-A tail sample also returns the file's first line separately. The server puts it in front of the sampled lines so that header formats (csv) see their column names. It does not count towards `linesSampled`.
+A tail sample also returns the file's first line that is not blank separately when the sampled lines do not hold it. The server puts it in front of the sampled lines so that header formats (csv) see their column names. It does not count towards `linesSampled`.
 
 The tail window is streamed through a 64 KiB buffer (`fs.SampleTail`). Every line of the window, including lines the 500-line limit drops, is also passed to the table scanners of the log formats (`fs.SampleOptions.Observe`, `logformat.ProbeTableScanner`, for parsers that implement `logformat.ProbeTabler`). The default format reads a line's `MAPREDUCE:<TABLE>` without parsing its fields. The answer lists every table found in the window this way, without fields and with an empty `tableVariables` entry if none of its lines was kept. So the table list is as complete as the window allows, and the client can send a table probe for any table it found.
 
