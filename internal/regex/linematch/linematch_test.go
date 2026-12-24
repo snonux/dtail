@@ -135,34 +135,27 @@ func TestCompileRejects(t *testing.T) {
 }
 
 // A pattern whose automaton needs a new state for almost every character is
-// handed back to package regexp, instead of building states forever.
+// handed back to package regexp, instead of building states forever. The line
+// is long enough to fill the cache within one call: between calls the pool may
+// drop the matcher, and with it the states counted so far.
 func TestThrashingPatternIsDeclined(t *testing.T) {
 	t.Parallel()
 
-	const pattern = `a[ab]{20}c`
-	p, err := Compile(pattern)
+	p, err := Compile(`a[ab]{20}c`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(pattern)
 	random := rand.New(rand.NewSource(1))
-	line := make([]byte, 1000)
-	for range 1000 {
-		for i := range line {
-			line[i] = 'a' + byte(random.Intn(2))
-		}
-		matched, ok := p.Match(line)
-		if !ok {
-			if _, ok = p.Match([]byte("a")); ok {
-				t.Fatal("a declined pattern was accepted again")
-			}
-			return
-		}
-		if matched != re.Match(line) {
-			t.Fatalf("Match(%q) = %t", line, matched)
-		}
+	line := make([]byte, 2*defaultLimits.tableEntries)
+	for i := range line {
+		line[i] = 'a' + byte(random.Intn(2))
 	}
-	t.Fatal("the pattern was never declined")
+	if _, ok := p.Match(line); ok {
+		t.Fatal("the pattern was not declined")
+	}
+	if _, ok := p.Match([]byte("a")); ok {
+		t.Fatal("a declined pattern was accepted again")
+	}
 }
 
 func TestConcurrentMatch(t *testing.T) {
