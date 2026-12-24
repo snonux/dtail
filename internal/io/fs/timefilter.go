@@ -43,8 +43,8 @@ type timeFilter struct {
 	selected bool
 	// midLine is whether a line longer than the limit is not finished yet.
 	midLine bool
-	// headerPending is whether the next line is a header, which is passed on
-	// whatever its time.
+	// headerPending is whether the next line that is not blank is a header,
+	// which is passed on whatever its time.
 	headerPending bool
 	// readAll keeps the read from ending early.
 	readAll bool
@@ -123,7 +123,10 @@ func (t *timeFilter) selects(part []byte) bool {
 	continued := t.midLine
 	t.midLine = part[len(part)-1] != '\n'
 	if t.headerPending {
-		t.headerPending = t.midLine
+		// The processor skips blank lines in front of the header. Taking one
+		// for the header would drop the real one, which has no timestamp,
+		// and make the first selected row the header.
+		t.headerPending = t.midLine || !continued && isBlankLine(part)
 		return true
 	}
 	if continued {
@@ -140,6 +143,12 @@ func (t *timeFilter) selects(part []byte) bool {
 		t.passed = 0
 	}
 	return t.selected
+}
+
+// isBlankLine reports whether line is only a line terminator. A line of spaces
+// is not blank, as it is a csv header of one column.
+func isBlankLine(line []byte) bool {
+	return len(line) > 0 && len(trimLineTerminator(line)) == 0
 }
 
 // finish returns the result of a read that ended with err.

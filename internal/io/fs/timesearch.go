@@ -196,16 +196,21 @@ func sampleTimeFormat(file io.ReaderAt, detector *logtime.Detector) (bool, error
 	return detector.Detect(sample[:n]), nil
 }
 
-// firstLine returns the first line of the file with its newline. It reports
-// false when the line is longer than limit.
-func firstLine(file io.ReaderAt, limit int) ([]byte, bool, error) {
+// headerLines returns the lines of the file up to its header, the first line
+// that is not blank, with their newlines. It reports false when they are longer
+// than limit together.
+func headerLines(file io.ReaderAt, limit int) ([]byte, bool, error) {
 	buf := make([]byte, limit+1)
 	n, err := file.ReadAt(buf, 0)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, false, err
 	}
-	if end := bytes.IndexByte(buf[:n], '\n'); end >= 0 {
-		return buf[:end+1], true, nil
+	end := 0
+	for line := range bytes.Lines(buf[:n]) {
+		end += len(line)
+		if line[len(line)-1] == '\n' && !isBlankLine(line) {
+			return buf[:end], true, nil
+		}
 	}
 	return buf[:n], n <= limit, nil
 }
@@ -250,7 +255,7 @@ func (f *ReadFile) seekTimeRange(ctx context.Context, fd *os.File, size int64, s
 	var header []byte
 	if selection.headerPending {
 		var ok bool
-		if header, ok, err = firstLine(fd, f.lineLimit()); err != nil || !ok {
+		if header, ok, err = headerLines(fd, f.lineLimit()); err != nil || !ok {
 			return err
 		}
 	}
@@ -265,8 +270,8 @@ func (f *ReadFile) seekTimeRange(ctx context.Context, fd *os.File, size int64, s
 	case err != nil:
 		return err
 	}
-	if len(header) > 0 {
-		if err := selection.processPart(header); err != nil {
+	for line := range bytes.Lines(header) {
+		if err := selection.processPart(line); err != nil {
 			return err
 		}
 	}

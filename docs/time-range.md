@@ -54,7 +54,7 @@ DTail finds out by itself which of these formats a file uses, from its first lin
 * Line numbers count from the first line of the range, not from the start of the file. `--before` and `--after` show only lines of the range, too.
 * Lines may be up to one minute out of order, as with several threads writing one log. Lines that are further off can be missed. DTail reads the whole file when it notices that the file is not in the order of time.
 * `.gz` and `.zst` files and standard input are read from their start up to the end of the range.
-* For a `csv` file, `dmap` always reads the header line.
+* For a `csv` file, `dmap` always reads the header line, also after blank lines.
 * For `journal:` targets, `journalctl` selects the range.
 * An older `dserver` does not know time ranges. The client refuses to read from it and says that the server has to be updated.
 * `dtail` follows new lines and has no `--time`. A `:reload` keeps the range of the session.
