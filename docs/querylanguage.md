@@ -133,6 +133,7 @@ A condition on a field the line does not have is false, also with the negating o
 * `set` runs after `where` and before grouping. You can select and group by the variable, but a `where` condition on it is false, as `where` runs first.
 * Put blanks around the `=` (`set $a = $b`, not `set $a=$b`). The name must start with `$`.
 * Functions nest, and the inner one runs first: `set $h = md5sum(maskdigits($line))`.
+* A function needs a field, its closing `)` and nothing after that: `md5sum()`, `md5sum(f` and `md5sum(f)x` are rejected. Escape a field name with parentheses in [backticks](#escaping-keywords).
 * The right side is a number, a quoted string, a field or a function of a field. If the line does not have that field, the field name itself is used as the value.
 
 ## Fields and quoting

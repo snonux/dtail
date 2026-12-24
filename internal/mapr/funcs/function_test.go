@@ -27,7 +27,6 @@ func TestFunctionStackValid(t *testing.T) {
 			want:  want{arg: "$line", callResult: ".fac.bbe..bb.........d...a.c..b."},
 		},
 		{
-			// An argument containing nested parens that are balanced is valid.
 			input: "md5sum($foo)",
 			want:  want{arg: "$foo"},
 		},
@@ -80,6 +79,13 @@ func TestFunctionStackMalformed(t *testing.T) {
 		// Empty outer call — the name portion is empty (index == 0) which
 		// is caught by the existing index <= 0 guard.
 		"()",
+		// Text after the closing ')', of the whole call or of an inner one:
+		// the parentheses are balanced, but it is no call and no field name.
+		"md5sum(foo)bar",
+		"md5sum(maskdigits(foo)bar)",
+		// A call without a field.
+		"md5sum()",
+		"md5sum(maskdigits())",
 	}
 
 	for _, input := range cases {

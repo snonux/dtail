@@ -342,14 +342,14 @@ func (w *partialWalker) expectSet() Expect {
 
 // addSetValue records the value of a set condition by the rules of
 // makeSetConditions: a quoted string, an escaped field, a function call
-// (a bareword ending with ")"), a number or a field.
+// (looksLikeFunctionCall), a number or a field.
 func (w *partialWalker) addSetValue(st scannedToken, t token) {
 	switch {
 	case !t.isBareword:
 		w.add(st.start, st.end, TokenString)
 	case t.quotesStripped:
 		w.add(st.start, st.end, nameKind(t.str))
-	case strings.HasSuffix(t.str, ")"):
+	case looksLikeFunctionCall(t.str):
 		w.addFunctionCall(st)
 	default:
 		w.add(st.start, st.end, operandKind(t, false))
@@ -372,9 +372,7 @@ func (w *partialWalker) addFunctionCall(st scannedToken) {
 		w.add(offset, offset+len(function.Name), TokenFunction)
 		offset += len(function.Name) + 1
 	}
-	if arg != "" {
-		w.add(offset, offset+len(arg), operandKind(token{str: arg, isBareword: true}, true))
-	}
+	w.add(offset, offset+len(arg), operandKind(token{str: arg, isBareword: true}, true))
 }
 
 // operandKind classifies an operand of a where condition (whereCondition.fill)

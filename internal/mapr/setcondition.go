@@ -48,8 +48,7 @@ func makeSetConditions(tokens []token) (set []setCondition, err error) {
 			return sc, tokens[3:], nil
 		}
 
-		// Seems like a function call?
-		if strings.HasSuffix(sc.rString, ")") {
+		if looksLikeFunctionCall(sc.rString) {
 			functionStack, functionArg, err := funcs.NewFunctionStack(tokens[2].str)
 			if err != nil {
 				return sc, nil, err
@@ -86,6 +85,16 @@ func makeSetConditions(tokens []token) (set []setCondition, err error) {
 		tokens = tokensConsumeOptional(tokens, ",")
 	}
 	return
+}
+
+// looksLikeFunctionCall tells whether the bareword value of a set condition is
+// parsed as a function call: when it has a parenthesis anywhere, not only at
+// its end, so that funcs.NewFunctionStack rejects a malformed call such as
+// maskdigits(id or maskdigits(id)junk instead of the parser taking it for a
+// field name. A field named like that must be escaped with backticks. The
+// parser (makeSetConditions) and AnalyzePartial share this rule.
+func looksLikeFunctionCall(value string) bool {
+	return strings.ContainsAny(value, "()")
 }
 
 func initSetConditions(sc *setCondition, tokens []token) error {
