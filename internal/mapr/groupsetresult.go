@@ -173,6 +173,11 @@ func (g *GroupSet) writeOutfile(query *Query, rows []result) error {
 		}
 	}
 
+	// Before the outfile is opened, which creates it: a rejected result must
+	// not leave an empty file behind.
+	if err = validateCSVResult(query, rows, writeHeader); err != nil {
+		return fmt.Errorf("write outfile %q: %w", query.Outfile.FilePath, err)
+	}
 	fd, err := g.getOutfileFD(query)
 	if err != nil {
 		return err
@@ -224,8 +229,8 @@ func (g *GroupSet) inspectAppendOutfile(path string) (writeHeader, unterminated 
 
 // recordWriter writes CSV records to an outfile. When the last record already
 // in the file is unterminated, the first write ends it, so that the first new
-// record does not continue it. A result that writes nothing (no rows, or
-// rejected by the validation) therefore leaves the file as it was.
+// record does not continue it. A result without rows writes nothing and
+// therefore leaves the file as it was.
 type recordWriter struct {
 	w            io.Writer
 	unterminated bool
@@ -252,35 +257,52 @@ func (g *GroupSet) getOutfileFD(query *Query) (*os.File, error) {
 	return os.OpenFile(query.Outfile.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
 }
 
-func (g *GroupSet) resultWriteUnformatted(query *Query, rows []result, fd io.Writer, writeHeader bool) error {
-	if query.Limit >= 0 && query.Limit < len(rows) {
-		rows = rows[:query.Limit]
-	}
+// csvHeader returns the names of the selected fields.
+func csvHeader(query *Query) []string {
 	header := make([]string, len(query.Select))
 	for i, sc := range query.Select {
 		header[i] = sc.FieldStorage
 	}
-	// The input pipeline reads physical lines, not multiline CSV records. Check
-	// the entire result before writing, so append mode cannot leave a partial
-	// result behind when a later row contains an unsupported newline.
+	return header
+}
+
+// limitedRows returns the rows the query's limit clause leaves.
+func limitedRows(query *Query, rows []result) []result {
+	if query.Limit >= 0 && query.Limit < len(rows) {
+		return rows[:query.Limit]
+	}
+	return rows
+}
+
+// validateCSVResult rejects a result with a value that contains a newline: the
+// input pipeline reads physical lines, not multiline CSV records. The entire
+// result is checked before anything is written, so append mode cannot leave a
+// partial result behind when a later row contains one.
+func validateCSVResult(query *Query, rows []result, writeHeader bool) error {
 	if writeHeader {
-		if err := validateCSVRecord(header); err != nil {
+		if err := validateCSVRecord(csvHeader(query)); err != nil {
 			return fmt.Errorf("CSV header: %w", err)
 		}
 	}
-	for i, row := range rows {
+	for i, row := range limitedRows(query, rows) {
 		if err := validateCSVRecord(row.values); err != nil {
 			return fmt.Errorf("CSV row %d: %w", i+1, err)
 		}
 	}
+	return nil
+}
+
+// resultWriteUnformatted writes the rows as CSV to fd. The caller has checked
+// them with validateCSVResult.
+func (g *GroupSet) resultWriteUnformatted(query *Query, rows []result, fd io.Writer, writeHeader bool) error {
 	w := csv.NewWriter(fd)
 	w.Comma = rune(protocol.CSVDelimiter[0])
 	if writeHeader {
-		if err := writeCSVRecord(w, fd, header); err != nil {
+		if err := writeCSVRecord(w, fd, csvHeader(query)); err != nil {
 			return err
 		}
 	}
-	for _, row := range rows {
+	for _, row := range limitedRows(query, rows) {
 		if err := writeCSVRecord(w, fd, row.values); err != nil {
 			return err
 		}

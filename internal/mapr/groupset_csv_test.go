@@ -88,8 +88,9 @@ func TestCSVResultWriteErrors(t *testing.T) {
 	}
 }
 
-func TestCSVResultRejectsNewlinesBeforeWriting(t *testing.T) {
-	g := NewGroupSet(logging.NopLogger{})
+// TestCSVResultRejectsNewlines checks the validation WriteResult does before it
+// opens the outfile.
+func TestCSVResultRejectsNewlines(t *testing.T) {
 	for _, newline := range []string{"\n", "\r", "\r\n"} {
 		for _, header := range []bool{false, true} {
 			q := &Query{Limit: -1, Select: []selectCondition{{FieldStorage: "name"}}}
@@ -97,17 +98,19 @@ func TestCSVResultRejectsNewlinesBeforeWriting(t *testing.T) {
 			if header {
 				q.Select[0].FieldStorage += newline
 			}
-			var out strings.Builder
-			err := g.resultWriteUnformatted(q, rows, &out, true)
-			if err == nil || !strings.Contains(err.Error(), "multiline CSV") || out.Len() != 0 {
-				t.Fatalf("header=%v newline=%q: error=%v output=%q", header, newline, err, out.String())
+			if err := validateCSVResult(q, rows, true); err == nil || !strings.Contains(err.Error(), "multiline CSV") {
+				t.Fatalf("header=%v newline=%q: error=%v", header, newline, err)
 			}
 		}
 	}
 	// A limited-out row is not exported and must not block a valid result.
 	q := &Query{Limit: 1, Select: []selectCondition{{FieldStorage: "name"}}}
+	rows := []result{{values: []string{"valid"}}, {values: []string{"bad\nvalue"}}}
+	if err := validateCSVResult(q, rows, true); err != nil {
+		t.Fatal(err)
+	}
 	var out strings.Builder
-	if err := g.resultWriteUnformatted(q, []result{{values: []string{"valid"}}, {values: []string{"bad\nvalue"}}}, &out, true); err != nil {
+	if err := NewGroupSet(logging.NopLogger{}).resultWriteUnformatted(q, rows, &out, true); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "name\nvalid\n" {
