@@ -337,9 +337,46 @@ func readPTYUntil(master *os.File, stop <-chan struct{}) {
 	}
 }
 
+// writerPauses measures how long the pauses between the pieces of
+// writeInPieces really were. On a loaded machine the writer may be descheduled
+// for longer than discardQuietTime: the terminal then was quiet, and the
+// builder is right to end. The time a write itself blocks does not count: that
+// is a builder that stopped reading, which the tests are to find.
+type writerPauses struct {
+	mu      sync.Mutex
+	since   time.Time // Start of the pause in progress, or zero.
+	longest time.Duration
+}
+
+func (p *writerPauses) sleep(gap time.Duration) {
+	p.mu.Lock()
+	p.since = time.Now()
+	p.mu.Unlock()
+	time.Sleep(gap)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.longest = max(p.longest, time.Since(p.since))
+	p.since = time.Time{}
+}
+
+// skipIfStarved skips the test if the writer paused for the quiet time.
+func (p *writerPauses) skipIfStarved(t *testing.T) {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	longest := p.longest
+	if !p.since.IsZero() {
+		longest = max(longest, time.Since(p.since))
+	}
+	if longest >= discardQuietTime {
+		t.Skipf("the writer was starved for %v, the terminal was quiet", longest)
+	}
+}
+
 // writeInPieces writes size bytes of shell command lines to the terminal
-// in pieces of 4 KB, gap apart, as a paste still in flight arrives.
-func writeInPieces(master *os.File, first string, size int, gap time.Duration) {
+// in pieces of 4 KB, gap apart, as a paste still in flight arrives. The
+// pauses are measured in pauses.
+func writeInPieces(master *os.File, first string, size int, gap time.Duration, pauses *writerPauses) {
 	text := first + strings.Repeat("touch /tmp/would-run\n", size/21)
 	for len(text) > 0 {
 		n := min(len(text), 4096)
@@ -350,7 +387,7 @@ func writeInPieces(master *os.File, first string, size int, gap time.Duration) {
 			return
 		}
 		text = text[n:]
-		time.Sleep(gap)
+		pauses.sleep(gap)
 	}
 }
 
@@ -368,7 +405,9 @@ func TestQueryBuilderDiscardsInputInFlightOnPTY(t *testing.T) {
 	waitForPTYOutput(t, master, "running the query", done)
 	// Behind the Enter by more than the window, in pieces 30 ms apart:
 	// about 1.5 s of input.
-	writeInPieces(master, "", 200<<10, 30*time.Millisecond)
+	var pauses writerPauses
+	writeInPieces(master, "", 200<<10, 30*time.Millisecond, &pauses)
+	pauses.skipIfStarved(t)
 	awaitBuilderEnd(t, done, 3)
 	if run := <-ran; run.args.QueryStr != "from STATS select count($line)" {
 		t.Fatalf("query run = %q", run.args.QueryStr)
@@ -395,8 +434,9 @@ func TestQueryBuilderDiscardsPasteInFlightAtCancelOnPTY(t *testing.T) {
 	stopReading := make(chan struct{})
 	t.Cleanup(func() { close(stopReading) })
 	go readPTYUntil(master, stopReading)
+	var pauses writerPauses
 	pasted := startWrite(func() {
-		writeInPieces(master, "from STATS select count($line)\n", 200<<10, 20*time.Millisecond)
+		writeInPieces(master, "from STATS select count($line)\n", 200<<10, 20*time.Millisecond, &pauses)
 	})
 	time.Sleep(200 * time.Millisecond)
 	cancel()
@@ -408,6 +448,7 @@ func TestQueryBuilderDiscardsPasteInFlightAtCancelOnPTY(t *testing.T) {
 	select {
 	case <-pasted:
 	default:
+		pauses.skipIfStarved(t)
 		t.Fatal("the builder ended while the paste was still arriving")
 	}
 	requireNoRun(t, ran, "after the cancellation")

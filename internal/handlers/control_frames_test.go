@@ -93,7 +93,8 @@ func TestServerHandlerMarksControlFrames(t *testing.T) {
 			}
 			var controls []string
 			for _, frame := range frames[1:] {
-				if frame.control {
+				// Progress frames are sent by the clock, before or after the reply.
+				if frame.control && !strings.HasPrefix(frame.body, protocol.HiddenProgressPrefix) {
 					controls = append(controls, frame.body)
 				}
 			}
