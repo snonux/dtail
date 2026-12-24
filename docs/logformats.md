@@ -95,7 +95,7 @@ Only the `default` format sets these, from the fixed fields at the start of the 
 | `$loadavg` | 1-minute load average. |
 | `$uptime` | Uptime. |
 
-The timestamp comes in two forms: `YYYYMMDD-HHMMSS` (e.g. `20211002-071209`), and `MMDD-HHMMSS` (e.g. `1002-071143`), which dserver writes in its own log lines. The second form has no year, so it sets no `$date`.
+The timestamp comes in two forms: `YYYYMMDD-HHMMSS` (e.g. `20211002-071209`), and `MMDD-HHMMSS` (e.g. `1002-071143`), which dserver writes in its own log lines. The second form has no year, so it sets no `$date`. A `key=value` field of the line with one of these names is ignored.
 
 ## Implementing your own log format `Foo`
 

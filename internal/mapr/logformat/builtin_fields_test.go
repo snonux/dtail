@@ -2,6 +2,9 @@ package logformat
 
 import (
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mimecast/dtail/internal/logging"
@@ -74,6 +77,51 @@ func TestLogFieldsKeepBuiltIns(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestDefaultLineKeepsFixedVariables makes sure a key=value field of a line in
+// the default format cannot replace a variable read from the fixed fields at
+// the start of the line, nor stand in for $date where the timestamp has no
+// year, while the formats without fixed fields still read these names.
+func TestDefaultLineKeepsFixedVariables(t *testing.T) {
+	fixed := map[string]string{
+		"$severity": "INFO", "$loglevel": "INFO", "$time": "1002-071143", "$date": "", "$hour": "07",
+		"$minute": "11", "$second": "43", "$pid": "1", "$caller": "s.go:56", "$cpus": "8",
+		"$goroutines": "13", "$cgocalls": "7", "$loadavg": "0.21", "$uptime": "471h0m21s",
+	}
+	if len(fixed) != len(defaultOnlyVariables) {
+		t.Fatalf("%d fixed variables tested, want %d", len(fixed), len(defaultOnlyVariables))
+	}
+	names := slices.Sorted(maps.Keys(fixed))
+	hostile := strings.Join(names, "="+hostileValue+"|") + "=" + hostileValue + "|a=1"
+	query, err := mapr.NewQuery("from . select a,"+strings.Join(names, ","), logging.NopLogger{})
+	if err != nil {
+		t.Fatalf("NewQuery() error = %v", err)
+	}
+	for plan, planQuery := range map[string]*mapr.Query{"query plan": query, "all fields": nil} {
+		fields := parseBuiltInCase(t, "default", planQuery, "",
+			"INFO|1002-071143|1|s.go:56|8|13|7|0.21|471h0m21s|MAPREDUCE:STATS|"+hostile)
+		other := parseBuiltInCase(t, "generickv", planQuery, "", hostile)
+		for name, want := range fixed {
+			if got := fields[name]; got != want {
+				t.Errorf("%s: default field %q = %q, want %q", plan, name, got, want)
+			}
+			if got := other[name]; got != hostileValue {
+				t.Errorf("%s: generickv field %q = %q, want the line's value", plan, name, got)
+			}
+		}
+		if fields["a"] != "1" {
+			t.Errorf("%s: field a = %q, want 1", plan, fields["a"])
+		}
+	}
+	// Still checked for being key=value.
+	parser, err := NewParserWithHostname("default", nil, "test-host")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parser.MakeFields(defaultFormatLine+"|$pid", "src"); err == nil {
+		t.Error("a field $pid without a value was accepted")
 	}
 }
 

@@ -161,7 +161,7 @@ func (p *defaultParser) MakeFieldsInto(dst map[string]string, maprLine, _ string
 				return ErrIgnoreFields
 			}
 		default:
-			if err := p.addKeyValueField(fields, token); err != nil {
+			if err := p.addLineField(fields, token); err != nil {
 				return err
 			}
 		}
@@ -220,6 +220,21 @@ func (p *defaultParser) addDynamicField(fields map[string]string, key string, va
 	if _, ok := p.dynamicFields[key]; ok {
 		fields[key] = value
 	}
+}
+
+// addLineField adds a key=value field of a line in the default format. One
+// named like a variable of the fixed fields (defaultOnlyVariables) is dropped,
+// or the line could replace its own $pid. Only this format has these: the
+// formats built on addKeyValueField and addDynamicField read them as fields.
+func (p *defaultParser) addLineField(fields map[string]string, token string) error {
+	// Checked first, as few fields start with $ and this runs for all.
+	if strings.HasPrefix(token, "$") {
+		key, _, found := strings.Cut(token, "=")
+		if _, fixed := defaultOnlyVariables[key]; found && fixed {
+			return nil
+		}
+	}
+	return p.addKeyValueField(fields, token)
 }
 
 func (p *defaultParser) addKeyValueField(fields map[string]string, token string) error {
