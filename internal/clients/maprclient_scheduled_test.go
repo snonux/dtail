@@ -172,7 +172,9 @@ func TestMaprClientFinishWritesScheduledResultOnlyWhenComplete(t *testing.T) {
 			outcomes: []handlers.SessionOutcome{failedRead}, wantResult: true},
 		{name: "cumulative failed still writes", mode: CumulativeMode, status: 1, wantStatus: 1, wantResult: true},
 		{name: "cumulative canceled still writes", mode: CumulativeMode, ctxErr: context.Canceled, wantResult: true},
-		{name: "cumulative write error keeps status", mode: CumulativeMode, badDir: true},
+		{name: "cumulative write error", mode: CumulativeMode, badDir: true, wantStatus: ExitStatusFailedCommand},
+		{name: "cumulative write error keeps a higher status", mode: CumulativeMode, badDir: true, status: 3,
+			wantStatus: 3},
 		{name: "default map with outfile failed still writes", mode: DefaultMode, status: 1, wantStatus: 1,
 			wantResult: true},
 	}

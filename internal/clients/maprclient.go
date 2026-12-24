@@ -308,7 +308,10 @@ func (mode MaprClientMode) scheduled() bool {
 // error of the client's context by then; only the scheduled modes use it
 // (interactive dmap decides per session whether the client ended it, see
 // incompleteResultReasons). As for interim reports, output errors
-// are logged; only scheduled modes change the exit status on publication errors.
+// are logged. A final result that could not be written raises the status to at
+// least ExitStatusFailedCommand, as output that could not be written to stdout
+// does (cli.statusOfOutput): a script must not take the export for a success.
+// Failed interim reports do not count, as each is tried again.
 //
 // Outside the scheduled modes neither a failed command a server reported nor
 // a session cut short changes the exit status or keeps the result from being
@@ -340,7 +343,7 @@ func (c *MaprClient) finish(ctxErr error, status int) int {
 	c.clientLogger().Debug("Writing final mapreduce result")
 	if err := c.reportResults(true); err != nil {
 		c.clientLogger().Error("Unable to write final mapreduce result", err)
-		return status
+		return max(status, ExitStatusFailedCommand)
 	}
 	c.clientLogger().Debug("Final result written")
 	return status

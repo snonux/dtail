@@ -50,6 +50,8 @@ The output of the other files and servers is still printed. The server's warning
 
 Every client (`dcat`, `dgrep`, `dtail` and `dmap`) also exits with at least `2` when writing its output to stdout failed, for example because the disk is full. It names the error on stderr. A reader that closes the pipe early (`dgrep ... | head`) ends the client by `SIGPIPE`, as usual.
 
+`dmap` (and `dtail` with a query) also exits with at least `2` when it could not write its final result to the `outfile` of the query, for example because the directory is missing or a value contains a newline. It logs `Unable to write final mapreduce result` with the reason. A failed interim report does not count, as the next one tries again, and neither does the last result of a query that an interactive `:reload`, `:query` or `:tail` replaced.
+
 ### In an `--interactive-query` session
 
 A failure that reached the client counts for the whole session, even if it belonged to an earlier workload that a `:reload` has replaced since. A failure that `dserver` still had queued for the replaced workload when the reload took effect is dropped along with that workload's other output, and does not count. A workload cancelled by a reload reports no further failures.
@@ -77,7 +79,7 @@ In `--plain` server mode, a log line that starts with `.syn command failed`, or 
 Apart from [output that could not be written](#output-that-could-not-be-written), these statuses apply to `dcat` and `dgrep` only:
 
 * `dtail` follows files and reconnects, so failed reads and sessions cut short do not change its exit status.
-* `dmap` keeps its exit status too. It logs a `WARN` line that the result may lack data and still prints and writes what it received. The scheduled and continuous jobs of `dserver` handle failures themselves, see [scheduled-jobs.md](./scheduled-jobs.md#scheduled-jobs-failures-and-retries).
+* `dmap` keeps its exit status too when a read failed or a session was cut short. It logs a `WARN` line that the result may lack data and still prints and writes what it received. The scheduled and continuous jobs of `dserver` handle failures themselves, see [scheduled-jobs.md](./scheduled-jobs.md#scheduled-jobs-failures-and-retries).
 * `dtailhealth` has its own exit statuses.
 
 More examples: [examples.md](./examples.md).

@@ -656,8 +656,9 @@ func TestDMapControlJSONOutfile(t *testing.T) {
 			}
 
 			started := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless, "--query", unwritable))
-			if err := started.quit(); err != nil {
-				t.Errorf("dmap exited with %v", err)
+			// As without the control channel, a failed export is no success.
+			if err := started.quit(); err == nil || err.Error() != "exit status 2" {
+				t.Errorf("dmap with a failed export exited with %v, want exit status 2", err)
 			}
 			last := map[string]any{}
 			for line := range started.lines {

@@ -32,7 +32,7 @@ dmap --files data.csv --query 'select name,avg(age) where age > 40 group by name
 
 ## Completeness
 
-- `dmap` exits `0` and writes its outfile even when a server reported `map: incomplete result` or a session ended without the close handshake; it logs `The mapreduce result may be incomplete|<server>: <reason>` at WARN. Missing or denied files show up as server warnings instead. Check both before trusting the result.
+- `dmap` exits `0` and writes its outfile even when a server reported `map: incomplete result` or a session ended without the close handshake; it logs `The mapreduce result may be incomplete|<server>: <reason>` at WARN. Missing or denied files show up as server warnings instead. Check both before trusting the result. An outfile that cannot be written makes it exit `2`.
 - A large final result is not cut by a deadline: a slow client only slows the server down; only session teardown or the idle timeout ends it early.
 - `limit N` limits result rows, not the data read. Without `limit` the printed table (stdout) shows at most 10 rows; outfiles get every row.
 - A query replaced by `:reload`/`:query`/`:tail` reports once more; up to one interval can be missing from that last table.

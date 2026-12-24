@@ -213,17 +213,19 @@ func TestMaprClientStartFinalIntervalUsesCurrentGeneration(t *testing.T) {
 	}
 }
 
-func TestMaprClientNonCumulativeFinalWriteFailureKeepsConnectionStatus(t *testing.T) {
+// TestMaprClientNonCumulativeFinalWriteFailureRaisesStatus: a final result
+// that could not be written is no success, whatever the connections did.
+func TestMaprClientNonCumulativeFinalWriteFailureRaisesStatus(t *testing.T) {
 	for _, appendMode := range []bool{false, true} {
-		for _, status := range []int{0, 3} {
+		for status, want := range map[int]int{0: ExitStatusFailedCommand, 1: ExitStatusFailedCommand, 3: 3} {
 			t.Run(fmt.Sprintf("append=%v/status=%d", appendMode, status), func(t *testing.T) {
 				q := outfileTestQuery(t, filepath.Join(t.TempDir(), "missing", "result.csv"), appendMode)
 				c := newOutfileTestClient(q, NonCumulativeMode)
 				logger := &reportHookLogger{}
 				c.loggers.Client = logger
 				mergeOutfileTestRow(t, c.session.Snapshot(), 7)
-				if got := c.finish(context.Canceled, status); got != status {
-					t.Fatalf("finish status = %d, want connection status %d", got, status)
+				if got := c.finish(context.Canceled, status); got != want {
+					t.Fatalf("finish status = %d, want %d", got, want)
 				}
 				if logger.errors.Load() != 1 {
 					t.Fatal("final publication failure was not logged")
