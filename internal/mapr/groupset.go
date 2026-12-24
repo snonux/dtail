@@ -272,9 +272,10 @@ func (*GroupSet) resultSelect(query *Query, sc *selectCondition, set *AggregateS
 //
 // A column may hold both, e.g. a size logged as "-" when there is none. Text
 // is therefore placed among the numbers as 0, like a missing value, and only
-// ordered as text among itself, so that a single "-" neither turns the order
-// of the numbers into a textual one nor takes the top rows from them. "NaN"
-// counts as text, as a number it would not be comparable to any other value.
+// ordered as text among itself, so that a single "-" does not turn the order
+// of the numbers into a textual one. It comes after the positive numbers with
+// order, but before them with rorder, as it always did. "NaN" counts as text,
+// as a number it would not be comparable to any other value.
 func lastOrderKey(value string) (float64, string) {
 	number, err := strconv.ParseFloat(value, 64)
 	if errors.Is(err, strconv.ErrSyntax) || math.IsNaN(number) {

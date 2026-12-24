@@ -150,8 +150,8 @@ func TestGroupSetResultOrdersTextColumn(t *testing.T) {
 			[]string{"-1", "2.5", "9", "10"}, []string{"10", "9", "2.5", "-1"}},
 		{"equal numbers keep the group key order", []string{"2.0", "1", "2", "02"},
 			[]string{"1", "2.0", "2", "02"}, []string{"2.0", "2", "02", "1"}},
-		// Text keeps the place of the number 0 among numbers, so a "-" of a
-		// numeric column does not displace its largest or smallest number.
+		// Text keeps the place of the number 0 among numbers: below the positive
+		// numbers, so rorder lists it before them, and above the negative ones.
 		{"text among numbers", []string{"b", "10", "-", "-3", "0", "9", "a"},
 			[]string{"-3", "0", "-", "a", "b", "9", "10"},
 			[]string{"10", "9", "b", "a", "-", "0", "-3"}},
