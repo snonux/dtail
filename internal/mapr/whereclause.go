@@ -1,10 +1,6 @@
 package mapr
 
-import (
-	"strconv"
-
-	"github.com/mimecast/dtail/internal/logging"
-)
+import "github.com/mimecast/dtail/internal/logging"
 
 // WhereClause interprets the where clause of the mapreduce query.
 func (q *Query) WhereClause(fields map[string]string) bool {
@@ -39,6 +35,10 @@ func whereClauseFloatValues(fields map[string]string, wc whereCondition, logger 
 	return true
 }
 
+// whereClauseFloatValue returns the number an operand of a numeric condition
+// stands for, and false if there is none, which makes the condition false. A
+// field must hold a finite number, as for the numeric aggregations: NaN would
+// otherwise satisfy every != condition, and Inf every > or < one.
 func whereClauseFloatValue(fields map[string]string, str string, float float64,
 	t fieldType, logger logging.Logger) (float64, bool) {
 
@@ -50,7 +50,7 @@ func whereClauseFloatValue(fields map[string]string, str string, float float64,
 		if !ok {
 			return 0, false
 		}
-		f, err := strconv.ParseFloat(value, 64)
+		f, err := parseNumber(value)
 		if err != nil {
 			return 0, false
 		}

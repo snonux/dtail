@@ -115,7 +115,7 @@ Number operators take only barewords: numbers, or fields holding numbers. `where
 
 String operators take fields, quoted strings and bare numbers, as in `where status eq "ok"` or `where code eq 404`. An unquoted word is a field name, so `status eq ok` compares `status` with the field `ok`.
 
-A condition on a field the line does not have is false, also with the negating operators: `where status ne "ok"` skips lines without `status`. A number comparison with a value that is not a number is false as well.
+A condition on a field the line does not have is false, also with the negating operators: `where status ne "ok"` skips lines without `status`. A number comparison with a value that is not a finite number (such as `abc`, `NaN` or `Inf`) is false as well, also with `!=`.
 
 ## Setting variables
 
