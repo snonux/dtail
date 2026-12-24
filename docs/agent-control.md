@@ -49,7 +49,7 @@ What a session does depends on the client:
 
 | `cmd` | Fields | Result |
 | --- | --- | --- |
-| `fields` | `table` (optional) | Tables, fields, sample values and `$variables` found in the files. With `table`, that table is probed on its own. |
+| `fields` | `table` (optional) | Tables, fields, sample values and `$variables` found in the files. With `table`, that table is probed on its own. `servers` is empty if no server has answered yet: ask again. `dmap` without `--query` waits a few seconds for its first session, `dtail` does not. |
 | `list` | `prefix` | Files and directories on the server whose path starts with `prefix` (`journal:` lists the units). |
 | `complete` | `query`, or `line` and `cursor` | What Tab would do: the completed text and the candidates that can follow. `cursor` defaults to the end of the line. |
 | `query` | `query` | `dmap` without `--query`: the final result (`columns`, `rows`, `rowsTotal`, `status`, `warnings`, `read`). `dtail` and `dmap --query`: the query applied, with `warnings` for unknown `$variables` (not repeated when the same query is sent again); results follow as events. Without `query`: the state, as for `show`. |
