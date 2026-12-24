@@ -75,6 +75,8 @@ Every built-in format sets these:
 | `$empty` | The empty string. |
 | `*` | A placeholder, e.g. `count(*)` to count every line in one group. |
 
+A line cannot replace these: a `key=value` field or a csv column with one of these names is ignored. For example, a csv column `$hostname`, as in the outfile of a query that selects `$hostname`, cannot be read back, as `$hostname` is the server reading the file. To keep the value, write it under another name: `select $host,count($line) set $host = $hostname group by $host outfile result.csv`. A `set` clause can still assign these variables.
+
 ### Default log format variables
 
 Only the `default` format sets these, from the fixed fields at the start of the line:

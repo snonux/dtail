@@ -90,7 +90,7 @@ func (p *fooParser) MakeFieldsInto(dst map[string]string, maprLine, _ string) er
 }
 ```
 
-Fill the map through the base parser's helpers instead of writing raw keys: `p.base.addDefaultFields(...)` for the common `$`-variables, and `p.base.addDynamicField(...)` or `p.base.addKeyValueField(...)` for bareword fields, which respect the query's field plan. Return `ErrIgnoreFields` for a line the parser ignores.
+Fill the map through the base parser's helpers instead of writing raw keys: `p.base.addDefaultFields(...)` for the common `$`-variables, and `p.base.addDynamicField(...)` or `p.base.addKeyValueField(...)` for bareword fields, which respect the query's field plan and drop a field named like one `addDefaultFields` sets (the common variables and `*`), so that a line cannot replace a built-in. Return `ErrIgnoreFields` for a line the parser ignores.
 
 ## Registration
 
