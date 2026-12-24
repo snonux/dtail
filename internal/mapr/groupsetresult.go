@@ -114,38 +114,58 @@ func (g *GroupSet) resultWriteFormattedDataEntry(renderer ResultRenderer, sb *st
 	renderer.WriteDataEntry(sb, str)
 }
 
-func (g *GroupSet) writeQueryFile(query *Query) error {
-	queryFile := fmt.Sprintf("%s.query", query.Outfile.FilePath)
-	tmpQueryFile := fmt.Sprintf("%s.tmp", queryFile)
+// stageQueryFile writes the query to the temporary file of its query file and
+// returns both paths. The caller renames it once the outfile is written, so a
+// failed export keeps the earlier query file with the earlier rows.
+func (g *GroupSet) stageQueryFile(query *Query) (tmpQueryFile, queryFile string, err error) {
+	queryFile = fmt.Sprintf("%s.query", query.Outfile.FilePath)
+	tmpQueryFile = fmt.Sprintf("%s.tmp", queryFile)
 	g.logger.Debug("Writing query file", queryFile)
 
+	// Renaming over a directory fails. Find out now: after the rows were
+	// appended it would be too late, and a retried job would append them again.
+	if info, statErr := os.Lstat(queryFile); statErr == nil && info.IsDir() {
+		return "", "", fmt.Errorf("write query file %q: is a directory", queryFile)
+	}
 	fd, err := os.OpenFile(tmpQueryFile, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0666)
 	if err != nil {
-		return fmt.Errorf("open temporary query file %q: %w", tmpQueryFile, err)
+		return "", "", fmt.Errorf("open temporary query file %q: %w", tmpQueryFile, err)
 	}
-
 	_, writeErr := fd.WriteString(query.RawQuery)
-	if err := closeAndRenameWrittenFile(fd, writeErr, tmpQueryFile, queryFile, os.Rename, os.Remove); err != nil {
-		return fmt.Errorf("write query file %q: %w", queryFile, err)
+	if err := closeWrittenFile(fd, writeErr, tmpQueryFile); err != nil {
+		return "", "", errors.Join(err, removeTemporaryFile(tmpQueryFile, os.Remove))
 	}
-	return nil
+	return tmpQueryFile, queryFile, nil
 }
 
-// WriteResult writes the result to an CSV outfile.
+// WriteResult writes the result to an CSV outfile and the query to its query
+// file. The query file is replaced only after the outfile was written.
 func (g *GroupSet) WriteResult(query *Query, finalResult bool) error {
 	if !query.HasOutfile() {
 		return errors.New("no outfile specified")
-	}
-	if err := g.writeQueryFile(query); err != nil {
-		return err
 	}
 	rows, _, err := g.result(query, false)
 	if err != nil {
 		return err
 	}
+	tmpQueryFile, queryFile, err := g.stageQueryFile(query)
+	if err != nil {
+		return err
+	}
+	if err := g.writeOutfile(query, rows); err != nil {
+		return errors.Join(err, removeTemporaryFile(tmpQueryFile, os.Remove))
+	}
+	if err := renameWrittenFile(tmpQueryFile, queryFile, os.Rename, os.Remove); err != nil {
+		return fmt.Errorf("write query file %q: %w", queryFile, err)
+	}
+	return nil
+}
 
+// writeOutfile appends the rows to the outfile or replaces it with them.
+func (g *GroupSet) writeOutfile(query *Query, rows []result) error {
 	// By default, also write the CSV header. In append mode, what the file
 	// already holds decides that and how the first new record starts.
+	var err error
 	writeHeader, unterminated := true, false
 	if query.Outfile.AppendMode {
 		if writeHeader, unterminated, err = g.inspectAppendOutfile(query.Outfile.FilePath); err != nil {
@@ -313,6 +333,12 @@ func closeAndRenameWrittenFile(fd io.Closer, writeErr error, tmpPath, finalPath 
 	if err := closeWrittenFile(fd, writeErr, tmpPath); err != nil {
 		return errors.Join(err, removeTemporaryFile(tmpPath, remove))
 	}
+	return renameWrittenFile(tmpPath, finalPath, rename, remove)
+}
+
+func renameWrittenFile(tmpPath, finalPath string,
+	rename func(string, string) error, remove func(string) error) error {
+
 	if err := rename(tmpPath, finalPath); err != nil {
 		return errors.Join(
 			fmt.Errorf("rename %q to %q: %w", tmpPath, finalPath, err),

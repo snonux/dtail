@@ -143,6 +143,9 @@ func TestCSVResultAppendAndRejectedPublication(t *testing.T) {
 			if string(before) != want {
 				t.Fatalf("output = %q, want %q", before, want)
 			}
+			// The sidecar must go on naming the query of the rows in the outfile.
+			exported := q.RawQuery
+			q.RawQuery = "a later query"
 			s.SValues["name"] = "bad\nvalue"
 			if writeErr := g.WriteResult(q, true); writeErr == nil || !strings.Contains(writeErr.Error(), "multiline CSV") {
 				t.Fatalf("newline export error = %v", writeErr)
@@ -151,8 +154,13 @@ func TestCSVResultAppendAndRejectedPublication(t *testing.T) {
 			if err != nil || string(after) != string(before) {
 				t.Fatalf("failed export changed destination: %q, err %v", after, err)
 			}
-			if _, err := os.Stat(path + ".tmp"); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("failed export left temporary file: %v", err)
+			if sidecar, err := os.ReadFile(path + ".query"); err != nil || string(sidecar) != exported {
+				t.Fatalf("failed export changed query file: %q, want %q, err %v", sidecar, exported, err)
+			}
+			for _, tmp := range []string{path + ".tmp", path + ".query.tmp"} {
+				if _, err := os.Stat(tmp); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("failed export left temporary file %s: %v", tmp, err)
+				}
 			}
 		})
 	}
@@ -262,5 +270,43 @@ func TestCSVAppendToUnreadableOutfile(t *testing.T) {
 	}
 	if logger.warnings != 1 {
 		t.Fatalf("%d warnings, want 1", logger.warnings)
+	}
+}
+
+// TestCSVResultFailedCommit checks that an export which cannot write one of its
+// two files leaves the other one alone. A directory in the place of a file
+// makes the write fail for every user, root included.
+func TestCSVResultFailedCommit(t *testing.T) {
+	for _, appendMode := range []bool{false, true} {
+		for blocked, kept := range map[string]string{"": ".query", ".query": ""} {
+			t.Run(fmt.Sprintf("append=%v blocked=PATH%s", appendMode, blocked), func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "result.csv")
+				if err := os.Mkdir(path+blocked, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path+kept, []byte("earlier\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				q, err := NewQuery("select name group by name", logging.NopLogger{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				q.Outfile = &Outfile{FilePath: path, AppendMode: appendMode}
+				g := NewGroupSet(logging.NopLogger{})
+				s := g.GetSet("alpha")
+				s.Samples, s.SValues["name"] = 1, "alpha"
+				if writeErr := g.WriteResult(q, true); writeErr == nil {
+					t.Fatal("export over a directory succeeded")
+				}
+				if got, err := os.ReadFile(path + kept); err != nil || string(got) != "earlier\n" {
+					t.Fatalf("failed export changed PATH%s: %q, err %v", kept, got, err)
+				}
+				for _, tmp := range []string{path + ".tmp", path + ".query.tmp"} {
+					if _, err := os.Stat(tmp); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("failed export left temporary file %s: %v", tmp, err)
+					}
+				}
+			})
+		}
 	}
 }
