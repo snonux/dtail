@@ -185,6 +185,15 @@ func TestQueryCommandReplacesDmapQuery(t *testing.T) {
 	if out := runControlLine(t, client, ":query"); out != "query: "+other+"\n" {
 		t.Fatalf(":query alone in dmap = %q", out)
 	}
+	// An unknown $variable is named below the answer when its query is
+	// applied, and not again by a reload that keeps the query.
+	const warning = "$bad is not a known variable"
+	if out := runControlLine(t, client, ":query select $bad logformat csv"); strings.Count(out, warning) != 1 {
+		t.Fatalf(":query with an unknown variable = %q", out)
+	}
+	if out := runControlLine(t, client, ":reload --files /b.log"); strings.Contains(out, warning) {
+		t.Fatalf(":reload of the files = %q", out)
+	}
 }
 
 // TestCompleteQueryCommand completes words of a :query line with the query

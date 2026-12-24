@@ -708,6 +708,7 @@ func (c *baseClient) applyInteractiveReload(nextArgs config.Args, nextSpec Sessi
 	}
 
 	c.storeReloadState(nextArgs, nextSpec)
+	outcome.warnings = newQueryWarnings(prevSpec, nextSpec)
 	// The fields of the new files, or of the same files read anew.
 	c.prober.request()
 	return outcome, nil

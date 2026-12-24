@@ -934,12 +934,30 @@ func (c *MaprClient) isCumulative(query *mapr.Query) bool {
 // not get this diagnostic (see PlanVariableWarnings, which is a no-op for
 // non-enumerable formats).
 func warnUnknownQueryVariables(w io.Writer, query *mapr.Query, logger logging.Logger) {
-	logFormat := query.EffectiveLogFormat("")
-	for _, warning := range logformat.PlanVariableWarnings(query, logFormat) {
+	for _, warning := range unknownVariableWarnings(query) {
 		if _, err := fmt.Fprintln(w, warning); err != nil {
 			logger.Debug("Unable to write query variable warning", err)
 		}
 	}
+}
+
+func unknownVariableWarnings(query *mapr.Query) []string {
+	return logformat.PlanVariableWarnings(query, query.EffectiveLogFormat(""))
+}
+
+// newQueryWarnings returns the warnings of warnUnknownQueryVariables about the
+// query a running session was switched to (:query, :reload --query and their
+// JSON requests), for the answer to that command: nil if next runs no query or
+// the one of prev, whose warnings were given when it started.
+func newQueryWarnings(prev, next SessionSpec) []string {
+	if next.Query == "" || next.Query == prev.Query {
+		return nil
+	}
+	query, err := mapr.NewQuery(next.Query, logging.NopLogger{})
+	if err != nil {
+		return nil // Not reached: the session runs the query, so it parsed.
+	}
+	return unknownVariableWarnings(query)
 }
 
 // reportDelay is the time until the next interim report: the query's

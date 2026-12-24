@@ -3,6 +3,7 @@ package clients
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mimecast/dtail/internal/clients/connectors"
@@ -22,10 +23,13 @@ type reloadOutcome struct {
 	// notes are further hint lines of the answer, e.g. that a switch to a
 	// query set --invert aside (switchToQuery).
 	notes []string
+	// warnings are what is wrong with a new query that runs nevertheless: a
+	// $variable no log line fills (newQueryWarnings).
+	warnings []string
 }
 
 // message is the part of the :reload answer that names the servers
-// outcome lists, and its notes, one line each, starting with a line break;
+// outcome lists, and its notes and warnings, one line each, starting with a line break;
 // empty if it lists none. With retry (the client reconnects) the servers without an
 // active session are told to start with the reloaded workload when they
 // reconnect.
@@ -41,7 +45,7 @@ func (o reloadOutcome) message(style *interactiveStyle, retry bool) string {
 		}
 		sb.WriteString("\n" + style.hint(line))
 	}
-	for _, note := range o.notes {
+	for _, note := range slices.Concat(o.notes, o.warnings) {
 		sb.WriteString("\n" + style.hint(note))
 	}
 	return sb.String()

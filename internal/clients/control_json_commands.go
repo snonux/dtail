@@ -180,6 +180,9 @@ type controlApplied struct {
 	Connecting []string `json:"connecting,omitempty"`
 	Inactive   []string `json:"inactive,omitempty"`
 	Notes      []string `json:"notes,omitempty"`
+	// Warnings name each $variable of a new query that no log line fills, as
+	// the warnings of a query dmap runs on its own do.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // applied describes the session after outcome.
@@ -194,6 +197,7 @@ func (s *controlSession) applied(outcome reloadOutcome) controlApplied {
 		Connecting: outcome.connecting,
 		Inactive:   outcome.inactive,
 		Notes:      outcome.notes,
+		Warnings:   outcome.warnings,
 	}
 }
 

@@ -520,6 +520,58 @@ func TestDMapControlJSONWarnings(t *testing.T) {
 	}
 }
 
+// TestControlJSONAppliedQueryWarnings checks that a query request which a
+// running session switches to, or replaces its query with, names an unknown
+// $variable in the warnings of its response, as does a reload with --query,
+// and that a request which leaves the query alone does not repeat it.
+func TestControlJSONAppliedQueryWarnings(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	const query, want = "select $bad logformat csv", "$bad is not a known variable"
+	for client, extra := range map[string][]string{
+		"dtail": {"--plain"},
+		"dmap":  {"--query", "select name logformat csv"},
+	} {
+		for _, serverless := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/serverless=%v", client, serverless), func(t *testing.T) {
+				ctx, cancel := createTestContextWithTimeout(t)
+				defer cancel()
+				file := writeControlCSV(t)
+				p := startControlProcess(ctx, t, controlArgv(ctx, t, client, file, serverless, extra...))
+				awaitControlSession(t, p)
+				for name, applied := range map[string]map[string]any{
+					"query":  p.ok("query", map[string]any{"query": query}),
+					"reload": p.ok("reload", map[string]any{"args": []string{"--query", query + " limit 5"}}),
+				} {
+					if warnings := fmt.Sprint(applied["warnings"]); !strings.Contains(warnings, want) {
+						t.Errorf("%s applied without the warning: %v", name, applied)
+					}
+				}
+				if applied := p.ok("reload", map[string]any{"args": []string{"--files", file}}); applied["warnings"] != nil {
+					t.Errorf("reload of the files repeats warnings: %v", applied)
+				}
+				if applied := p.ok("query", map[string]any{"query": "select name logformat csv"}); applied["warnings"] != nil {
+					t.Errorf("a valid query has warnings: %v", applied)
+				}
+				if err := p.quit(); err != nil {
+					t.Errorf("%s exited with %v", client, err)
+				}
+			})
+		}
+	}
+}
+
+// awaitControlSession waits until the server's session is up: only then does
+// it take a query or reload request.
+func awaitControlSession(t *testing.T, p *controlProcess) {
+	t.Helper()
+	for deadline := time.Now().Add(controlWait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if p.ok("show", nil)["sessions"] == float64(1) {
+			return
+		}
+	}
+	t.Fatal("no session came up")
+}
+
 // TestDMapControlJSONConfigWarnings checks that the warnings written before
 // the session starts, about the configuration and the flags, are in the ready
 // event of a --control json session: a color the config file misspells, no
