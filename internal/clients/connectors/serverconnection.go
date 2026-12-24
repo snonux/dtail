@@ -131,6 +131,11 @@ const KeepAliveRequest = "keepalive@openssh.com"
 // must, so this keeps a session that runs no workload from being closed as
 // idle, with nothing new for dserver to understand. A connection that is
 // not up (still connecting, or ended) sends nothing and reports no error.
+// No error does not prove that the connection is still there: without a
+// reply only a loss the SSH transport already knows of is reported, and the
+// transport keeps the error of the write that fails first for the requests
+// after it. A lost connection is noticed by its reader, which ends the
+// session (waitForSessionEnd), not by KeepAlive.
 func (c *ServerConnection) KeepAlive() error {
 	c.clientMu.Lock()
 	client := c.sshClient
