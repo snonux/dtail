@@ -47,6 +47,16 @@ func serveCountingKeepAlives(t *testing.T, keepAlives *atomic.Int32) func(net.Co
 	}
 }
 
+// newKeepAliveTestConnection returns a connection with time for its handshake:
+// testHandshakeTimeout is for the tests that wait for that timeout, and too
+// short on a loaded machine for a handshake that must succeed.
+func newKeepAliveTestConnection(t *testing.T, address string, port int) *ServerConnection {
+	t.Helper()
+	c := newHandshakeTestConnection(t, address, port, funcHostKeyCallback{check: acceptHostKey}, nil)
+	c.handshakeTimeout = 10 * time.Second
+	return c
+}
+
 // TestKeepAliveSendsARequestTheServerReads: over a connection that is up,
 // KeepAlive sends an SSH request the server reads (which dserver's rolling
 // idle timeout takes as activity) and does not wait for an answer; before
@@ -55,7 +65,7 @@ func serveCountingKeepAlives(t *testing.T, keepAlives *atomic.Int32) func(net.Co
 func TestKeepAliveSendsARequestTheServerReads(t *testing.T) {
 	var keepAlives atomic.Int32
 	address, port := listen(t, serveCountingKeepAlives(t, &keepAlives))
-	c := newHandshakeTestConnection(t, address, port, funcHostKeyCallback{check: acceptHostKey}, nil)
+	c := newKeepAliveTestConnection(t, address, port)
 
 	if err := c.KeepAlive(); err != nil {
 		t.Fatalf("KeepAlive before the connection is up: %v", err)
@@ -97,7 +107,7 @@ func TestKeepAliveSendsARequestTheServerReads(t *testing.T) {
 func TestKeepAliveReportsALostConnection(t *testing.T) {
 	var keepAlives atomic.Int32
 	address, port := listen(t, serveCountingKeepAlives(t, &keepAlives))
-	c := newHandshakeTestConnection(t, address, port, funcHostKeyCallback{check: acceptHostKey}, nil)
+	c := newKeepAliveTestConnection(t, address, port)
 	client, err := handshakeWithin(t, c, address, 10*time.Second)
 	if err != nil {
 		t.Fatalf("handshake: %v", err)
