@@ -115,6 +115,8 @@ func initSetConditions(sc *setCondition, tokens []token) error {
 	case !strings.HasPrefix(sc.lString, "$"):
 		return errors.New(invalidQuery + "Expected field variable name (starting with $) " +
 			"at 'set' clause's lValue: " + tokens[0].str)
+	case isEmptyName(tokens[2]):
+		return errors.New(invalidQuery + "Empty field name at 'set' clause's rValue")
 	}
 
 	return nil

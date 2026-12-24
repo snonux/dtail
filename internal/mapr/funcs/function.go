@@ -29,7 +29,7 @@ var functionTable = [...]Function{
 	{Name: "maskdigits", call: MaskDigits},
 }
 
-// NewFunctionStack parses the input string, e.g. foo(bar("arg")) and returns
+// NewFunctionStack parses the input string, e.g. foo(bar(arg)) and returns
 // a corresponding function stack and the field name it is applied to. It
 // returns an error for malformed inputs: unbalanced parentheses ("foo("), text
 // after a call ("foo(bar)baz") and a call without a field ("foo()").

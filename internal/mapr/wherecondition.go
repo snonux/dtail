@@ -177,6 +177,9 @@ func (op QueryOperation) kind() OperatorKind {
 func (wc *whereCondition) fill(tokens []token) ([]token, error) {
 	wc.lString = tokens[0].str
 	wc.rString = tokens[2].str
+	if isEmptyName(tokens[0]) || isEmptyName(tokens[2]) {
+		return nil, errors.New(invalidQuery + "Empty field name in 'where' clause")
+	}
 
 	if wc.Operation > FloatOperation {
 		if !tokens[0].isBareword {
@@ -198,6 +201,13 @@ func (wc *whereCondition) fill(tokens []token) ([]token, error) {
 	wc.rType = stringOperandType(tokens[2])
 
 	return tokens[3:], nil
+}
+
+// isEmptyName reports whether t is an empty field name, i.e. two backticks. No
+// line has such a field: taken for one, a set clause put every line into one
+// blank group and a where clause matched nothing. A quoted "" is a value.
+func isEmptyName(t token) bool {
+	return t.isBareword && t.str == ""
 }
 
 // floatOperand tells what an operand of a numeric operation is: a plain

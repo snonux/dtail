@@ -152,7 +152,7 @@ Backticks make a word a literal field name:
 % dmap --files example.log --query 'select `count($foo)` group by `count($foo)`'
 ```
 
-This selects the field named `count($foo)` instead of counting `$foo`. In the same way you can use a field named like a clause keyword (`` `from` ``), like `by` (`` `by` ``) or like a number (`` `1` ``). The numeric operators (`==`, `<`, ...) are an exception: they read a number in backticks as that number.
+This selects the field named `count($foo)` instead of counting `$foo`. An empty name (two backticks) is rejected. In the same way you can use a field named like a clause keyword (`` `from` ``), like `by` (`` `by` ``) or like a number (`` `1` ``). The numeric operators (`==`, `<`, ...) are an exception: they read a number in backticks as that number.
 
 ## Tables and log formats
 

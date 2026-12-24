@@ -193,10 +193,9 @@ func (w *partialWalker) addSelectItem(st scannedToken, t token) {
 	default:
 		open := strings.IndexByte(t.str, '(')
 		w.add(st.start, st.start+open, TokenAggregation)
-		if sc.Field != "" {
-			start := st.start + open + 1
-			w.add(start, start+len(sc.Field), nameKind(sc.Field))
-		}
+		// An aggregation without a field is an error of parseSelectCondition.
+		start := st.start + open + 1
+		w.add(start, start+len(sc.Field), nameKind(sc.Field))
 	}
 }
 
