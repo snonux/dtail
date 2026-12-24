@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -12,7 +13,9 @@ import (
 	"github.com/mimecast/dtail/internal/clients/clientlog"
 	"github.com/mimecast/dtail/internal/clients/connectors"
 	"github.com/mimecast/dtail/internal/clients/handlers"
+	"github.com/mimecast/dtail/internal/config"
 	maprclient "github.com/mimecast/dtail/internal/mapr/client"
+	"github.com/mimecast/dtail/internal/omode"
 )
 
 type finalTestConnector struct {
@@ -286,4 +289,48 @@ func (l *reportHookLogger) Debug(args ...any) string {
 func (l *reportHookLogger) Error(...any) string {
 	l.errors.Add(1)
 	return ""
+}
+
+// TestMaprClientOnlyALostFinalResultRaisesStatus checks which failed writes of
+// dtail's and dmap's query raise the exit status: the one of the final result
+// does, a failed interim report followed by a good final one does not, and
+// neither does the last result of a query that :tail or a reload ended.
+func TestMaprClientOnlyALostFinalResultRaisesStatus(t *testing.T) {
+	for name, test := range map[string]struct {
+		between func(t *testing.T, c *MaprClient, dir string)
+		want    int
+	}{
+		"final write fails": {func(*testing.T, *MaprClient, string) {}, ExitStatusFailedCommand},
+		"only the interim report fails": {func(t *testing.T, _ *MaprClient, dir string) {
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, 0},
+		"query dropped": {func(_ *testing.T, c *MaprClient, _ string) { c.dropQuery(2) }, 0},
+		"query replaced": {func(t *testing.T, c *MaprClient, dir string) {
+			next := fmt.Sprintf("from STATS select count(foo) outfile %q", filepath.Join(filepath.Dir(dir), "next.csv"))
+			if err := c.commitSessionSpec(SessionSpec{Query: next}, 2); err != nil {
+				t.Fatal(err)
+			}
+		}, 0},
+	} {
+		for _, mode := range []omode.Mode{omode.TailClient, omode.MapClient} {
+			for _, appendMode := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/append=%v", name, mode, appendMode), func(t *testing.T) {
+					dir := filepath.Join(t.TempDir(), "missing")
+					c := newOutfileTestClient(outfileTestQuery(t, filepath.Join(dir, "result.csv"), appendMode), DefaultMode)
+					c.mu = newBaseClientMu()
+					c.Args = config.Args{Mode: mode}
+					mergeOutfileTestRow(t, c.session.Snapshot(), 7)
+					if err := c.reportResults(false); err == nil {
+						t.Fatal("the interim report into a missing directory succeeded")
+					}
+					test.between(t, c, dir)
+					if got := c.finish(nil, 0); got != test.want {
+						t.Fatalf("finish status = %d, want %d", got, test.want)
+					}
+				})
+			}
+		}
+	}
 }

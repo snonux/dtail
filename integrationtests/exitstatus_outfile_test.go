@@ -41,6 +41,10 @@ func TestDMapExitStatusOfOutfile(t *testing.T) {
 			cases = append(cases, c)
 		}
 	}
+	// dtail with a query writes its final result when it ends.
+	cases = append(cases, exitStatusCase{name: "dtail query", cmd: "../dtail", want: 2,
+		wantOutput: "Unable to write final mapreduce result", args: []string{"--shutdownAfter", "2", "--files", good,
+			"--query", "select $line outfile \"" + filepath.Join(dir, "missing", "result.csv") + "\""}})
 	logger := NewTestLogger("TestDMapExitStatusOfOutfile")
 	defer writeLogFileIgnoringError(logger)
 	t.Run("Serverless", func(t *testing.T) { runExitStatusCases(t, logger, cases, nil) })

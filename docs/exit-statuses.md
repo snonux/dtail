@@ -50,7 +50,7 @@ The output of the other files and servers is still printed. The server's warning
 
 Every client (`dcat`, `dgrep`, `dtail` and `dmap`) also exits with at least `2` when writing its output to stdout failed, for example because the disk is full. It names the error on stderr. A reader that closes the pipe early (`dgrep ... | head`) ends the client by `SIGPIPE`, as usual.
 
-`dmap` (and `dtail` with a query) also exits with at least `2` when it could not write its final result to the `outfile` of the query, for example because the directory is missing or a value contains a newline. It logs `Unable to write final mapreduce result` with the reason. A failed interim report does not count, as the next one tries again, and neither does the last result of a query that an interactive `:reload`, `:query` or `:tail` replaced.
+`dmap` (and `dtail` with a query) also exits with at least `2` when it could not write its final result to the `outfile` of the query, for example because the directory is missing or a value contains a newline. It logs `Unable to write final mapreduce result` with the reason. A failed interim report does not count, as the next one tries again, and neither does the last result of a query that an interactive `:reload`, `:query` or `:tail` replaced. A `dmap --control json` session without `--query` answers a failed `query` request with `"ok": false` and exits `0`.
 
 ### In an `--interactive-query` session
 

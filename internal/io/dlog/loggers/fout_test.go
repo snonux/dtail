@@ -275,6 +275,20 @@ func TestFoutRawBytesHonorsPayloadGate(t *testing.T) {
 	}
 }
 
+// TestLogEventWriterWritesOneLinePerMessage checks that what the file logger of
+// "fdata" has to say becomes one JSON line, whatever it holds.
+func TestLogEventWriterWritesOneLinePerMessage(t *testing.T) {
+	var out strings.Builder
+	message := "file logger: open \"/a\nb\": denied\n"
+	if n, err := (logEventWriter{out: &out}).Write([]byte(message)); n != len(message) || err != nil {
+		t.Fatalf("Write = %d, %v, want %d", n, err, len(message))
+	}
+	want := `{"event":"log","error":"file logger: open \"/a\nb\": denied"}` + "\n"
+	if out.String() != want {
+		t.Fatalf("wrote %q, want %q", out.String(), want)
+	}
+}
+
 // TestFdataKeepsDiagnosticsOffStdout checks the "fdata" logger: diagnostics
 // reach the file only, payload stdout only (and the file with the payload
 // opt-in), so that a program reading stdout gets nothing but the data.

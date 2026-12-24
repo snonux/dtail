@@ -23,6 +23,9 @@ import (
 // exitStatusCutShort) stays 1 unless such a report raises it; the client
 // exits with the highest status of all its connections (see
 // baseClient.runConnections).
+//
+// A client with a query exits with at least this status, too, when it could
+// not write its final result to the outfile (MaprClient.finish).
 const ExitStatusFailedCommand = 2
 
 // exitStatusCutShort is the exit status of dcat and dgrep for a session that
