@@ -42,7 +42,7 @@ What a session does depends on the client:
 | --- | --- |
 | `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its configuration and command line, for example an invalid color in the config file or an unknown `$variable` in `--query`. |
 | `progress` | While a `dmap` `query` request runs, with the request's `id`: `bytes`, `total`, `percent`, `files`, `filesTotal`, `bytesPerSecond`, `eta` and more. |
-| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. If the last result of a query cannot be written to its `outfile`, `error` says why. A query replaced by another one before its end has no last result: a plain `outfile` keeps its latest interim result, and if that could not be written, only the log says so. |
+| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. If the last result of a query cannot be written to its `outfile`, `error` says why. A query replaced by another one before its end has no last result, unless it has an `outfile append` clause: then its result so far is appended, and a failure is a `result` event with `error`. A plain `outfile` keeps the latest interim result, and if that could not be written, only the log says so. |
 | `log` | The client could not write its own log file; `error` says why. The session goes on. |
 
 ## Commands

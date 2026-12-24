@@ -359,6 +359,13 @@ func (p *writerPauses) sleep(gap time.Duration) {
 	p.since = time.Time{}
 }
 
+// reset forgets the pauses so far.
+func (p *writerPauses) reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.longest = 0
+}
+
 // skipIfStarved skips the test if the writer paused for the quiet time.
 func (p *writerPauses) skipIfStarved(t *testing.T) {
 	t.Helper()
@@ -407,11 +414,11 @@ func TestQueryBuilderDiscardsInputInFlightOnPTY(t *testing.T) {
 	// about 1.5 s of input.
 	var pauses writerPauses
 	writeInPieces(master, "", 200<<10, 30*time.Millisecond, &pauses)
-	pauses.skipIfStarved(t)
 	awaitBuilderEnd(t, done, 3)
 	if run := <-ran; run.args.QueryStr != "from STATS select count($line)" {
 		t.Fatalf("query run = %q", run.args.QueryStr)
 	}
+	pauses.skipIfStarved(t)
 	requireNoTTYInput(t, reader)
 }
 
@@ -439,6 +446,7 @@ func TestQueryBuilderDiscardsPasteInFlightAtCancelOnPTY(t *testing.T) {
 		writeInPieces(master, "from STATS select count($line)\n", 200<<10, 20*time.Millisecond, &pauses)
 	})
 	time.Sleep(200 * time.Millisecond)
+	pauses.reset() // Only a pause while the builder drains can end the drain.
 	cancel()
 	select {
 	case <-done:
