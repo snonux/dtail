@@ -106,6 +106,9 @@ type field struct {
 // aggregatePlan holds what aggregating a message needs of its query.
 type aggregatePlan struct {
 	query *mapr.Query
+	// keys holds mapr.SerializedKey of every storage key, by select index: the
+	// key the server sent the field's value under.
+	keys []string
 	// avgCountKeys holds mapr.AvgCountKey of every avg() storage key, by
 	// select index, so it is not built for every message.
 	avgCountKeys []string
@@ -440,13 +443,18 @@ func (a *Aggregate) reset() {
 	a.fields = a.fields[:0]
 }
 
-// preparePlan caches the avg() count keys of query.
+// preparePlan caches the wire keys of query's fields and avg() counts.
 func (a *Aggregate) preparePlan(query *mapr.Query) {
 	if a.plan.query == query {
 		return
 	}
-	a.plan = aggregatePlan{query: query, avgCountKeys: make([]string, len(query.Select))}
+	a.plan = aggregatePlan{
+		query:        query,
+		keys:         make([]string, len(query.Select)),
+		avgCountKeys: make([]string, len(query.Select)),
+	}
 	for i, sc := range query.Select {
+		a.plan.keys[i] = mapr.SerializedKey(sc.FieldStorage)
 		if sc.Operation == mapr.Avg {
 			a.plan.avgCountKeys[i] = mapr.AvgCountKey(sc.FieldStorage)
 		}
@@ -464,7 +472,7 @@ func (a *Aggregate) preparePlan(query *mapr.Query) {
 func (a *Aggregate) aggregateFields(set *mapr.AggregateSet, samples int) {
 	var addedSamples bool
 	for i, sc := range a.plan.query.Select {
-		val, ok := a.fieldValue(sc.FieldStorage)
+		val, ok := a.fieldValue(a.plan.keys[i])
 		if !ok {
 			continue
 		}
