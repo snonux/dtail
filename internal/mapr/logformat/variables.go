@@ -32,6 +32,16 @@ var commonVariables = map[string]struct{}{
 	"$timeoffset": {},
 }
 
+// isCommonField tells whether name is one of the fields addDefaultFields sets
+// for every built-in log format: a common variable or the `*` placeholder.
+func isCommonField(name string) bool {
+	if name == "*" {
+		return true
+	}
+	_, ok := commonVariables[name]
+	return ok
+}
+
 // defaultOnlyVariables are the extra $-variables that only the "default" parser
 // extracts from DTail's MAPREDUCE log lines (see defaultParser.MakeFields).
 var defaultOnlyVariables = map[string]struct{}{

@@ -205,9 +205,16 @@ func (p *defaultParser) addDefaultFields(fields map[string]string, maprLine stri
 	}
 }
 
+// addDynamicField adds a field read from the line, if the query uses it. A
+// field named like one addDefaultFields sets (isCommonField) is dropped: the
+// line must not replace the built-ins, or `*` would no longer be one group and
+// $line no longer the whole line. dynamicFields holds no such name, so only
+// the plan of all fields has to check the key.
 func (p *defaultParser) addDynamicField(fields map[string]string, key string, value string) {
 	if p.allDynamicFields {
-		fields[key] = value
+		if !isCommonField(key) {
+			fields[key] = value
+		}
 		return
 	}
 	if _, ok := p.dynamicFields[key]; ok {
@@ -257,7 +264,10 @@ func (p *defaultParser) configureFieldPlan(plan mapr.ParserFieldPlan) {
 
 	p.dynamicFields = make(map[string]struct{}, len(plan.Fields))
 	for field := range plan.Fields {
-		p.dynamicFields[field] = struct{}{}
+		// Set by addDefaultFields only, see addDynamicField.
+		if !isCommonField(field) {
+			p.dynamicFields[field] = struct{}{}
+		}
 	}
 }
 
