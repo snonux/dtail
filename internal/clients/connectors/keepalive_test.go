@@ -89,8 +89,11 @@ func TestKeepAliveSendsARequestTheServerReads(t *testing.T) {
 	}
 }
 
-// TestKeepAliveReportsALostConnection: a keepalive over a connection that
-// was closed is an error, which the caller only logs.
+// TestKeepAliveReportsALostConnection: a keepalive over a connection whose
+// SSH transport has ended is an error, which the caller only logs. The test
+// waits for that end: Close only closes the socket, and until the read loop
+// of the transport sees it, the first request may be written in vain
+// without an error (see KeepAlive).
 func TestKeepAliveReportsALostConnection(t *testing.T) {
 	var keepAlives atomic.Int32
 	address, port := listen(t, serveCountingKeepAlives(t, &keepAlives))
@@ -101,6 +104,16 @@ func TestKeepAliveReportsALostConnection(t *testing.T) {
 	}
 	c.setClient(client)
 	_ = client.Close()
+	ended := make(chan struct{})
+	go func() {
+		_ = client.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the SSH transport did not end after the connection was closed")
+	}
 	if err := c.KeepAlive(); err == nil {
 		t.Fatal("KeepAlive over a closed connection reported no error")
 	}
