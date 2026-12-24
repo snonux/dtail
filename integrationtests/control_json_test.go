@@ -560,6 +560,33 @@ func TestControlJSONAppliedQueryWarnings(t *testing.T) {
 	}
 }
 
+// TestDMapControlJSONUnwritableLogDir checks that a log file that cannot be
+// written is told as an event: stderr holds JSON lines only.
+func TestDMapControlJSONUnwritableLogDir(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	ctx, cancel := createTestContextWithTimeout(t)
+	defer cancel()
+	file := writeControlCSV(t)
+	missing := filepath.Join(filepath.Dir(file), "missing", "report.csv")
+	// A file in the place of the directory: nobody, root included, can use it.
+	p := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, true, "--logDir", filepath.Join(file, "log")))
+	p.fails("query", map[string]any{"query": "select name logformat csv outfile " + missing})
+	if err := p.quit(); err != nil {
+		t.Errorf("dmap exited with %v", err)
+	}
+	events := p.events
+	for line := range p.lines {
+		events = append(events, line)
+	}
+	logged := false
+	for _, line := range events {
+		logged = logged || line["event"] == "log" && strings.Contains(fmt.Sprint(line["error"]), "create log directory")
+	}
+	if !logged {
+		t.Error("no log event about the log directory")
+	}
+}
+
 // awaitControlSession waits until the server's session is up: only then does
 // it take a query or reload request.
 func awaitControlSession(t *testing.T, p *controlProcess) {

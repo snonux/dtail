@@ -2,7 +2,10 @@ package loggers
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"os"
+	"strings"
 	"sync"
 )
 
@@ -44,11 +47,34 @@ func newFout(strategy Strategy, options Options) *fout {
 }
 
 // newFdata builds the "fdata" logger: fout with the diagnostics in the file
-// only.
+// only. What the file logger itself has to say (a log directory that cannot be
+// written) goes to stderr as a JSON line: stderr is the control channel by
+// default, whose reader takes nothing else.
 func newFdata(strategy Strategy, options Options) *fout {
-	logger := newFout(strategy, options)
+	file := newFile(strategy, options.LogDir)
+	file.errorWriter = logEventWriter{out: os.Stderr}
+	logger := newFoutWithSinks(file, newStdout(options.PlainOutput), options.LogPayload)
 	logger.fileOnlyDiagnostics = true
 	return logger
+}
+
+// logEventWriter writes every message it gets as an event of the JSON control
+// channel: {"event":"log","error":"..."}. A line is one write, so it does not
+// mix with the lines the control loop writes to the same stderr.
+type logEventWriter struct{ out io.Writer }
+
+func (w logEventWriter) Write(message []byte) (int, error) {
+	line, err := json.Marshal(struct {
+		Event string `json:"event"`
+		Error string `json:"error"`
+	}{"log", strings.TrimRight(string(message), "\n")})
+	if err != nil {
+		return 0, err
+	}
+	if _, err := w.out.Write(append(line, '\n')); err != nil {
+		return 0, err
+	}
+	return len(message), nil
 }
 
 // newFoutWithSinks builds a fout over injectable sinks and an explicit payload
