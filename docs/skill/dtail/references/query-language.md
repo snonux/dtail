@@ -50,7 +50,7 @@ logformat NAME
 - `order`/`rorder` take one field that must also be selected; `order by x asc` is rejected (use `rorder`).
 - Each select item at most once (`count(x),count(x)` rejected); different aggregations of one field are fine.
 - One value per `from`, `order`, `interval`, `limit`, `logformat`, `outfile`; an extra word is an error (`unexpected word "gro" after the value of the 'limit' clause`).
-- An empty `set` or `group by`, a `where` without a condition in front of another clause, and a trailing `and` are rejected. With several `where` clauses all conditions must hold; with several `order`/`rorder` clauses the last one decides.
+- An empty `set` or `group by`, a `where` without a condition in front of another clause, a trailing `and` and a string without its closing double quote are rejected. With several `where` clauses all conditions must hold; with several `order`/`rorder` clauses the last one decides.
 - `select`/`group by` items may be separated by blanks; a bare `by` there is rejected (typo guard).
 - `limit` >= 0; `interval` needs a number.
 - `NaN`/`Inf` and non-numbers are skipped by numeric aggregations (logged as aggregation errors).

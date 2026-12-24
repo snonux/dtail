@@ -204,6 +204,7 @@ Each server sends its aggregates once per `interval`. The client reports about a
 * `order` and `rorder` take one field, which must also be in `select`. The direction word that matches the clause (`order ... desc`, `rorder ... asc`) changes nothing; the opposite one is rejected.
 * In `select` and `group by` every word is a field, so `select count(x) gro` selects a field named `gro`. Only a bare `by` is rejected there (`select count(x) gropu by x`), as it is almost certainly a typo.
 * `limit` must not be negative, and `interval` must be a non-negative number. Nothing may follow the `)` of an aggregation (`count(foo)bar`).
+* A quoted string needs its closing double quote. A query that ends inside a string (`where name eq "alpha`) is rejected with `unterminated string "alpha"`; older releases ran it as if the quote was there.
 * A where or set condition with a missing part is rejected, and so are `set` and `group by` without a value, `where` without a condition in front of another clause, and an `and` with no condition after it. Only a `where` at the very end of the query is accepted as no condition.
 * When a query has several `where` clauses, a line must satisfy the conditions of all of them, as if they were joined with `and`. Older releases applied only the last one.
 * When a query has several `order by` and `rorder by` clauses, the last one decides the field and the direction.

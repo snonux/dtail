@@ -75,6 +75,9 @@ func NewQuery(queryStr string, logger logging.Logger) (*Query, error) {
 	if queryStr == "" {
 		return nil, ErrEmptyQuery
 	}
+	if err := rejectUnterminatedString(queryStr); err != nil {
+		return nil, err
+	}
 	tokens := tokenize(queryStr)
 	q := Query{
 		RawQuery: queryStr,
@@ -98,6 +101,20 @@ func NewQuery(queryStr string, logger logging.Logger) (*Query, error) {
 	}
 
 	return &q, nil
+}
+
+// rejectUnterminatedString rejects a query whose last double quote opens a
+// string that is never closed (a double quote has no escape, so their number
+// is odd then). tokenize ends such a string at the end of the query, so an
+// unfinished query, or one with a clause swallowed by the string, used to run
+// as if it was complete. Only running a query needs the closing quote:
+// AnalyzePartial reads queries still being typed and accepts an open string.
+func rejectUnterminatedString(queryStr string) error {
+	if strings.Count(queryStr, "\"")%2 == 0 {
+		return nil
+	}
+	return fmt.Errorf("%sunterminated string %q, its closing double quote is missing",
+		invalidQuery, queryStr[strings.LastIndexByte(queryStr, '"')+1:])
 }
 
 // HasOutfile returns true if query result will be written to a CSV output file.

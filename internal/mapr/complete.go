@@ -173,7 +173,8 @@ type Partial struct {
 // TokenUnknown, so a token of another kind is
 // one the parser accepts at its place. Rules that span tokens or clauses are
 // not checked: a missing select clause, a where or set condition cut short,
-// or an order item that is not selected. An aggregation still being typed
+// a string whose closing quote is not typed yet (NewQuery rejects it), or an
+// order item that is not selected. An aggregation still being typed
 // (count(fo is rejected by the parser too, and so is TokenUnknown until it
 // is closed. A word the cursor is still in (a bareword or an open
 // quote at the very end) is the Word; the expectation is that of its

@@ -30,7 +30,9 @@ func Keywords() []string {
 
 // tokenize parses a query string into tokens. scanQuery (complete_scan.go)
 // splits the same way and records offsets for AnalyzePartial; a change of
-// the rules here must be made there too, which its tests enforce.
+// the rules here must be made there too, which its tests enforce. A string
+// without its closing quote is a token up to the end of the query; NewQuery
+// rejects such a query before (rejectUnterminatedString).
 func tokenize(queryStr string) []token {
 	var tokens []token
 	for i, part := range strings.Split(queryStr, "\"") {
