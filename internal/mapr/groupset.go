@@ -2,7 +2,9 @@ package mapr
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 
@@ -23,7 +25,11 @@ type GroupSet struct {
 type result struct {
 	groupKey string
 	values   []string
-	orderBy  float64
+	// orderBy is the number the row is ordered by, 0 if the value is text.
+	orderBy float64
+	// orderText is the value the row is ordered by if it is text, and empty
+	// if it is a number. It orders the rows whose orderBy is equal.
+	orderText string
 }
 
 type resultStats struct {
@@ -34,6 +40,8 @@ type resultStats struct {
 // orderedResults uses the same stable ordering as sort.SliceStable, but swaps
 // rows directly instead of using reflection. In particular, keep the legacy
 // comparisons for NaN rather than introducing a different total ordering.
+// Only aggregated numbers can be NaN, a last() value of "NaN" is text
+// (lastOrderKey).
 type orderedResults struct {
 	rows    []result
 	reverse bool
@@ -49,10 +57,14 @@ func NewGroupSet(logger logging.Logger) *GroupSet {
 func (r orderedResults) Len() int { return len(r.rows) }
 
 func (r orderedResults) Less(i, j int) bool {
+	first, second := &r.rows[i], &r.rows[j]
 	if r.reverse {
-		return r.rows[i].orderBy < r.rows[j].orderBy
+		first, second = second, first
 	}
-	return r.rows[i].orderBy > r.rows[j].orderBy
+	if first.orderBy != second.orderBy {
+		return first.orderBy > second.orderBy
+	}
+	return first.orderText > second.orderText
 }
 
 func (r orderedResults) Swap(i, j int) { r.rows[i], r.rows[j] = r.rows[j], r.rows[i] }
@@ -205,7 +217,7 @@ func sortedGroupKeys(sets map[string]*AggregateSet) []string {
 func (*GroupSet) resultSelect(query *Query, sc *selectCondition, set *AggregateSet,
 	result *result, stats *resultStats) (int, error) {
 
-	var valueStr string
+	var valueStr, orderText string
 	var value float64
 
 	switch sc.Operation {
@@ -223,7 +235,7 @@ func (*GroupSet) resultSelect(query *Query, sc *selectCondition, set *AggregateS
 		valueStr = fmt.Sprintf("%f", value)
 	case Last:
 		valueStr = set.SValues[sc.FieldStorage]
-		value, _ = strconv.ParseFloat(valueStr, 64)
+		value, orderText = lastOrderKey(valueStr)
 	case Avg:
 		// Divides by the number of values of the field, not by the lines of
 		// the group (see AggregateSet.avg), and gives 0 rather than NaN when
@@ -248,10 +260,29 @@ func (*GroupSet) resultSelect(query *Query, sc *selectCondition, set *AggregateS
 
 	if sc.FieldStorage == query.OrderBy {
 		result.orderBy = value
+		result.orderText = orderText
 	}
 	result.values = append(result.values, valueStr)
 
 	return len(valueStr), nil
+}
+
+// lastOrderKey returns what a row with the last() value is ordered by: the
+// number it holds, or 0 and the value itself if it is text.
+//
+// A column may hold both, e.g. a size logged as "-" when there is none. Text
+// is therefore placed among the numbers as 0, like a missing value, and only
+// ordered as text among itself, so that a single "-" neither turns the order
+// of the numbers into a textual one nor takes the top rows from them. "NaN"
+// counts as text, as a number it would not be comparable to any other value.
+func lastOrderKey(value string) (float64, string) {
+	number, err := strconv.ParseFloat(value, 64)
+	if errors.Is(err, strconv.ErrSyntax) || math.IsNaN(number) {
+		return 0, value
+	}
+	// A number out of range is reported as an error too, but comes with the
+	// infinity of its sign, which orders it correctly.
+	return number, ""
 }
 
 func (g *GroupSet) makeResultStats(query *Query) resultStats {

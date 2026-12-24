@@ -12,7 +12,8 @@ import (
 )
 
 // legacyResultRows preserves the pre-0a allocation, statistics and stable-sort
-// path as a differential oracle. Selection/formatting is shared with the code
+// path as a differential oracle, except that it orders text, which the legacy
+// path left in group key order. Selection/formatting is shared with the code
 // under test (resultSelect), except percentile(), which legacyResultSelect
 // computes on its own.
 func legacyResultRows(g *GroupSet, q *Query, widths bool) ([]result, []int, error) {
@@ -56,6 +57,10 @@ func legacyResultRows(g *GroupSet, q *Query, widths bool) ([]result, []int, erro
 	}
 	if q.OrderBy != "" {
 		sort.SliceStable(rows, func(i, j int) bool {
+			if rows[i].orderBy == rows[j].orderBy {
+				order := strings.Compare(rows[i].orderText, rows[j].orderText)
+				return q.ReverseOrder && order < 0 || !q.ReverseOrder && order > 0
+			}
 			if q.ReverseOrder {
 				return rows[i].orderBy < rows[j].orderBy
 			}
