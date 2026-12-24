@@ -568,19 +568,18 @@ func queryValueCandidates(s queryCandidateSource) []string {
 
 // quotedValueWord writes a sample value as the double-quoted string of a
 // where condition (only the rest and the closing quote when the word is in
-// the quote already): the parser strips a pair of backticks around a quoted
-// token too, so a value wrapped in backticks gets another pair
-// (quotedQueryWord). A value with a double quote, which the query language
-// can not quote, gives no word.
+// the quote already). The parser takes a string literal as it is, backticks
+// included, so unlike a quoted name (quotedQueryWord) it gets no protective
+// backticks. An empty value, and one with a double quote, which the query
+// language can not quote, give no word.
 func quotedValueWord(value string, inQuote bool) []string {
-	word, ok := quotedQueryWord(value, false)
 	switch {
-	case !ok:
+	case value == "" || strings.Contains(value, `"`):
 		return nil
 	case inQuote:
-		return []string{word + " "}
+		return []string{value + `" `}
 	}
-	return []string{`"` + word + " "}
+	return []string{`"` + value + `" `}
 }
 
 // partialValueOperators compare a prefix or a part of a value, for which a

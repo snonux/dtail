@@ -163,7 +163,8 @@ type Partial struct {
 // end of query, for completion and highlighting. It splits the query into
 // tokens with the parser's tokenizer rules (scanQuery mirrors tokenize: a
 // double quote has no escape, commas are blanks, backticks are stripped only
-// around a whole token, keywords are case insensitive barewords) and follows
+// around a whole token and stay in the string literals of where and set,
+// keywords are case insensitive barewords) and follows
 // the clauses with the parser's per-clause rules (Query.parseTokens), as far
 // as a prefix allows. It never fails: a token the parser rejects on its own
 // (an unknown aggregation, operator or function, a malformed select item or

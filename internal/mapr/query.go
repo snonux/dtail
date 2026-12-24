@@ -274,7 +274,7 @@ func SelectableTable(name string) bool {
 // of the query, as if the clauses were joined with and. A later clause used
 // to replace the earlier ones, which silently let lines they exclude pass.
 func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
-	remaining, found := tokensConsume(tokens)
+	remaining, found := tokensConsumeOperands(tokens)
 	// A where at the very end of the query has always been accepted as no
 	// condition; it leaves those of earlier where clauses in place. In front
 	// of another clause its condition is missing.
@@ -287,7 +287,7 @@ func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
 }
 
 func (q *Query) parseSetClause(tokens []token) ([]token, error) {
-	remaining, found := tokensConsume(tokens)
+	remaining, found := tokensConsumeOperands(tokens)
 	if len(found) == 0 {
 		return remaining, errors.New(invalidQuery + "expected condition after 'set'")
 	}

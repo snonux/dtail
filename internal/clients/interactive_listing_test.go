@@ -150,7 +150,7 @@ func TestBareCandidateName(t *testing.T) {
 		"from` ":  "from",
 		`"a(" `:   "a(",
 		// Backticks inside double quotes only protect the quoted word:
-		// the value by, the value `w` and a quoted field a(b).
+		// the field by, the field `w` and a quoted field a(b).
 		"\"`by`\" ":    "by",
 		"`by`\" ":      "by",
 		"\"``w``\" ":   "`w`",
@@ -159,8 +159,14 @@ func TestBareCandidateName(t *testing.T) {
 		"$hostname ":   "$hostname",
 		"currentConn)": "currentConn",
 	} {
-		if got := bareCandidateName(in); got != want {
+		if got := bareCandidateName(in, candidateField); got != want {
 			t.Errorf("bareCandidateName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// The backticks of a value are part of it.
+	for in, want := range map[string]string{"\"`w`\" ": "`w`", "`w`\" ": "`w`", `"by" `: "by"} {
+		if got := bareCandidateName(in, candidateValue); got != want {
+			t.Errorf("bareCandidateName(%q) of a value = %q, want %q", in, got, want)
 		}
 	}
 }

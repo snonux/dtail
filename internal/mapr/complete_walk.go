@@ -70,9 +70,9 @@ func (w *partialWalker) step(st scannedToken) {
 	case "interval", "limit":
 		w.stepSingle(st, w.n == 0 && isClauseNumber(w.clause, t.str), TokenNumber)
 	case "where":
-		w.stepWhere(st, t)
+		w.stepWhere(st, stripOperandBackticks(st.token))
 	case "set":
-		w.stepSet(st, t)
+		w.stepSet(st, stripOperandBackticks(st.token))
 	case "group", "order", "rorder", "outfile":
 		w.stepLeadClause(st, t)
 	default:

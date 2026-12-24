@@ -141,7 +141,7 @@ Barewords are the `key=value` fields of a line (`service`, `bytes`). `$`-variabl
 
 * Outside quotes a comma is the same as a blank: `select a b` means `select a,b`.
 * In `select`, `group by`, `order by` and `from`, a quoted word is a field or table name and may contain blanks and commas (`select "foo bar"`).
-* In `where` and `set`, a quoted word is a string literal.
+* In `where` and `set`, a quoted word is a string literal. Backticks inside the quotes are part of the string: ``where $line eq "`alpha`"`` matches the line `` `alpha` ``, not `alpha`.
 
 ### Escaping keywords
 

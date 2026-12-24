@@ -145,14 +145,15 @@ func TestQueryFieldWordsBy(t *testing.T) {
 }
 
 // TestCompleteQueryBackticksAndNBSP covers tables inside backticks (closed
-// by the backtick), sample values wrapped in backticks (another pair, as
-// the parser strips one from a quoted token) and a field with a
+// by the backtick), sample values wrapped in backticks or named by (written
+// as they are, as the parser keeps the backticks of a string literal) and a
+// field with a
 // non-breaking space, which the tokenizer splits, so it is not offered
 // bare. Each completed query is parsed back.
 func TestCompleteQueryBackticksAndNBSP(t *testing.T) {
 	catalog := catalogSnapshot{DefaultLogFormat: "default", Servers: []string{"srv1"},
 		Formats: map[string]catalogFormat{"default": {Tables: map[string]map[string][]string{
-			"STATS": {"v": {"`w`", `a"b`}, "nb sp": nil},
+			"STATS": {"v": {"`w`", `a"b`, "by"}, "nb sp": nil},
 			"by":    {"x": nil},
 		}}}}
 	tests := []struct {
@@ -162,8 +163,8 @@ func TestCompleteQueryBackticksAndNBSP(t *testing.T) {
 		{"select x from `ST", func(q *mapr.Query) bool { return q.Table == "STATS" }},
 		{"select x from `b", func(q *mapr.Query) bool { return q.Table == "BY" }},
 		{"select x from b", func(q *mapr.Query) bool { return q.Table == "BY" }},
-		{"from STATS select v where v eq ``", hasStringValue("`w`")},
 		{"from STATS select v where v eq \"`", hasStringValue("`w`")},
+		{"from STATS select v where v eq \"b", hasStringValue("by")},
 	}
 	for _, tc := range tests {
 		got := completeQueryWord(tc.prefix, "", catalog)
@@ -175,8 +176,11 @@ func TestCompleteQueryBackticksAndNBSP(t *testing.T) {
 		if err != nil || !tc.check(q) {
 			t.Fatalf("%q completed to %q: %+v, %v", tc.prefix, query, q, err)
 		}
-		if strings.Contains(tc.prefix, "where") && !strings.Contains(query, "\"``w``\" ") {
-			t.Fatalf("%q completed to %q, want the value \"``w``\"", tc.prefix, query)
+	}
+	got := completeQueryWord("from STATS select v where v eq ", "", catalog)
+	for _, want := range []string{"\"`w`\" ", `"by" `} {
+		if !slices.Contains(got.candidates, want) {
+			t.Fatalf("values %q, want %q among them", got.candidates, want)
 		}
 	}
 	if got := completeQueryWord("from STATS select nb", "", catalog); len(got.candidates) != 0 {
