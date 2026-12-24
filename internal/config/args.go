@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,10 +112,26 @@ type Args struct {
 	RegexStr    string
 	Serverless  bool
 	ServersStr  string
+	// StartWarnings are the warnings about the configuration and the flags
+	// kept for the ready event of a JSON control channel (see Warn).
+	StartWarnings []string
 	// TimeRange selects the lines to read by their timestamps (--time).
 	TimeRange logtime.Range
 	Timeout   int
 	What      string
+}
+
+// Warn passes on a warning about the configuration or the flags, one line
+// without its newline, found before the logger is set up. It is written to
+// out, the user's stderr, except with a JSON control channel: by default that
+// is on stderr too and holds nothing but JSON, so the warning is kept for its
+// ready event (StartWarnings).
+func (a *Args) Warn(out io.Writer, warning string) {
+	if a.Control == ControlJSON {
+		a.StartWarnings = append(a.StartWarnings, warning)
+		return
+	}
+	_, _ = fmt.Fprintln(out, warning)
 }
 
 func (a *Args) String() string {

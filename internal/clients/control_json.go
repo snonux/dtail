@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +109,8 @@ type controlReady struct {
 	Servers  int      `json:"servers"`
 	Commands []string `json:"commands"`
 	// Warnings are what the client would have written to stderr about its
-	// command line, e.g. a $variable of --query that no log line fills.
+	// configuration and command line, e.g. a misspelt color of the config
+	// file or a $variable of --query that no log line fills.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -388,7 +390,7 @@ func (c *baseClient) controlReadyEvent() controlReady {
 		Files:    nonNilStrings(c.sessionFiles()),
 		Servers:  len(connections),
 		Commands: controlCommandNames(args),
-		Warnings: c.planWarnings,
+		Warnings: slices.Concat(args.StartWarnings, c.planWarnings),
 	}
 }
 

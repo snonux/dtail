@@ -120,6 +120,34 @@ func TestSetupFallsBackOnInvalidColorValue(t *testing.T) {
 	}
 }
 
+// TestSetupKeepsWarningsForJSONControl checks that with a JSON control channel,
+// whose stderr takes no plain text, the setup warnings are kept in the arguments
+// instead of being written: an invalid colour and an unknown home directory.
+func TestSetupKeepsWarningsForJSONControl(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("DTAIL_AUTH_KEY_PATH", "")
+	t.Setenv("DTAIL_SSH_PRIVATE_KEYFILE_PATH", "")
+	configPath := filepath.Join(t.TempDir(), "dtail.json")
+	writeTestConfig(t, configPath, `{"Client": {"TermColors": {"Client": {"TextFg": "Purple"}}}}`)
+
+	for _, control := range []string{"", ControlJSON} {
+		warnings := captureConfigWarnings(t)
+		args := &Args{ConfigFile: configPath, Control: control, LoggingArgs: LoggingArgs{LogDir: t.TempDir()},
+			SSHArgs: SSHArgs{SSHPort: DefaultSSHPort}}
+		if _, err := SetupRuntime(source.Client, args, nil); err != nil {
+			t.Fatal(err)
+		}
+		written, kept := warnings.String(), strings.Join(args.StartWarnings, "\n")
+		with, without := written, kept
+		if control == ControlJSON {
+			with, without = kept, written
+		}
+		if !strings.Contains(with, `"Purple"`) || !strings.Contains(with, "cannot determine home directory") || without != "" {
+			t.Errorf("control %q: written %q, kept %q", control, written, kept)
+		}
+	}
+}
+
 // TestParseConfigAcceptsLegacyValues checks the values older releases ran
 // with: "" for a colour (no escape code) and raw escape strings, including
 // concatenated sequences and ':'-separated SGR parameters. None of them warns.

@@ -32,7 +32,8 @@ type transformCb func(*initializer, *Args, []string) error
 
 var userHomeDirectory = os.UserHomeDir
 
-// configWarningOutput receives non-fatal config file warnings. Tests replace it.
+// configWarningOutput receives non-fatal warnings about the configuration (see
+// Args.Warn for where else they go). Tests replace it.
 var configWarningOutput io.Writer = os.Stderr
 
 func (in *initializer) parseConfig(args *Args) error {
@@ -41,7 +42,7 @@ func (in *initializer) parseConfig(args *Args) error {
 	}
 
 	if args.ConfigFile != "" {
-		return in.parseSpecificConfig(args.ConfigFile)
+		return in.parseSpecificConfig(args.ConfigFile, args)
 	}
 
 	homeDir, err := userHomeDirectory()
@@ -62,14 +63,14 @@ func (in *initializer) parseConfig(args *Args) error {
 				return err
 			}
 			// Stop after loading the first file that exists.
-			return in.parseSpecificConfig(configPath)
+			return in.parseSpecificConfig(configPath, args)
 		}
 	}
 
 	return nil
 }
 
-func (in *initializer) parseSpecificConfig(configFile string) error {
+func (in *initializer) parseSpecificConfig(configFile string, args *Args) error {
 	fd, err := os.Open(configFile)
 	if err != nil {
 		return fmt.Errorf("unable to read config file: %w", err)
@@ -99,9 +100,10 @@ func (in *initializer) parseSpecificConfig(configFile string) error {
 	}
 	// An unrecognised colour value falls back to its default instead of failing,
 	// so an old config file keeps loading (dserver included). The logger is not
-	// set up yet, so the warnings go to stderr, which keeps stdout payload clean.
+	// set up yet, so the warnings go to stderr, which keeps stdout payload clean,
+	// or into the ready event of a JSON control channel (Args.Warn).
 	for _, warning := range color.TakeConfigWarnings() {
-		_, _ = fmt.Fprintf(configWarningOutput, "WARN: config file %s: %s\n", configFile, warning)
+		args.Warn(configWarningOutput, fmt.Sprintf("WARN: config file %s: %s", configFile, warning))
 	}
 
 	return nil
@@ -269,9 +271,9 @@ func (in *initializer) setupConfig(sourceCb transformCb, args *Args,
 	// still enabled. The SSH stack does not expand '~', so a literal path
 	// would silently fail later; warning here points the operator at the fix.
 	if !in.Client.AuthKeyDisable && in.Client.AuthKeyPath == "" {
-		fmt.Fprintf(os.Stderr,
+		args.Warn(configWarningOutput,
 			"WARN: cannot determine home directory; auth-key fast reconnect disabled. "+
-				"Set DTAIL_AUTH_KEY_PATH explicitly to re-enable it.\n")
+				"Set DTAIL_AUTH_KEY_PATH explicitly to re-enable it.")
 		in.Client.AuthKeyDisable = true
 		args.NoAuthKey = true
 	}

@@ -520,6 +520,39 @@ func TestDMapControlJSONWarnings(t *testing.T) {
 	}
 }
 
+// TestDMapControlJSONConfigWarnings checks that the warnings written before
+// the session starts, about the configuration and the flags, are in the ready
+// event of a --control json session: a color the config file misspells, no
+// home directory for the auth key, and a deprecated flag that is ignored.
+func TestDMapControlJSONConfigWarnings(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	badColor := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(badColor, []byte(`{"Client":{"TermColors":{"Remote":{"RemoteBg":"Nope"}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		argv []string
+		want string
+	}{
+		"config color":   {[]string{"../dmap", "--cfg", badColor}, `invalid background color "Nope"`},
+		"no home":        {[]string{"env", "-u", "HOME", "-u", "DTAIL_AUTH_KEY_PATH", "-u", "DTAIL_SSH_PRIVATE_KEYFILE_PATH", "../dmap", "--cfg", "none"}, "cannot determine home directory"},
+		"deprecated key": {[]string{"../dmap", "--cfg", "none", "--key", "old", "--auth-key-path", "new"}, "-key is deprecated"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			argv := append(test.argv, "--logDir", t.TempDir(), "--control", "json", "--files", writeControlCSV(t))
+			p := startControlProcess(ctx, t, argv)
+			if warnings := fmt.Sprint(p.ready["warnings"]); !strings.Contains(warnings, test.want) {
+				t.Errorf("ready event %v, want the warning %q", p.ready, test.want)
+			}
+			if err := p.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+		})
+	}
+}
+
 // TestDMapControlJSONProgressFlag checks that --progress leaves the control
 // channel to JSON lines (startControlProcess fails the test on any other)
 // and that the response still has the read totals.

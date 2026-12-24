@@ -248,7 +248,7 @@ func (r *ClientRunner) prepareClient(name string, deps clientRunDependencies) (c
 	}
 	if warning := ApplyAuthKeyPathCompatibility(r.args, r.legacyAuthKeyPath,
 		FlagWasSet(r.fs, "auth-key-path")); warning != "" {
-		_, _ = fmt.Fprintln(deps.stderr, warning)
+		r.args.Warn(deps.stderr, warning)
 	}
 	r.args.SSHPortSet = FlagWasSet(r.fs, "port")
 	r.args.LogLevelSet = FlagWasSet(r.fs, "logLevel")

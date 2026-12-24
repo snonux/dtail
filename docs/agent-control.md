@@ -40,7 +40,7 @@ What a session does depends on the client:
 
 | Event | When |
 | --- | --- |
-| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its command line, for example an unknown `$variable` in `--query`. |
+| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its configuration and command line, for example an invalid color in the config file or an unknown `$variable` in `--query`. |
 | `progress` | While a `dmap` `query` request runs, with the request's `id`: `bytes`, `total`, `percent`, `files`, `filesTotal`, `bytesPerSecond`, `eta` and more. |
 | `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. If the last result of a query cannot be written to its `outfile`, `error` says why. |
 
