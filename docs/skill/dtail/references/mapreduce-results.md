@@ -18,9 +18,9 @@
 ## Outfiles
 
 - `outfile PATH` writes a CSV result (header + rows, via `PATH.tmp` and a rename) and `PATH.query` with the query, **instead of** printing the table to stdout: read the file. Without `append`, every interim report replaces the file, so it always shows the result so far.
-- `outfile append PATH` appends; the header only when the file is new or empty. `dmap`/`dtail --query` append the **final** result exactly once (interim reports only check the file can be opened). Until then the result is only in memory: SIGKILL or a crash loses all of it. Continuous jobs append each interval's rows once; scheduled jobs their final result once per run.
+- `outfile append PATH` appends; the header only when the file is new or empty; a missing final newline is added before the first new row. `dmap`/`dtail --query` append the **final** result exactly once (interim reports only check the file can be opened). Until then the result is only in memory: SIGKILL or a crash loses all of it. Continuous jobs append each interval's rows once; scheduled jobs their final result once per run.
 - `outfile ./append:x.csv` writes a file literally named `append:x.csv`; `outfile append:x.csv` is rejected.
-- Outfiles are CSV with standard quoting and can be read back with `logformat csv`. A value with CR/LF fails the export.
+- Outfiles are CSV with standard quoting and can be read back with `logformat csv`. A value with CR/LF fails the export, which leaves the earlier `PATH` and `PATH.query` as they were.
 
 ## CSV input
 
