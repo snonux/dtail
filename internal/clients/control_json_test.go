@@ -463,3 +463,20 @@ func TestControlSessionWarnsInItsReadyEvent(t *testing.T) {
 		}
 	}
 }
+
+// TestControlQueryWritesNoProgressLines checks that a query request of a
+// session started with --progress writes no PROGRESS lines to stderr, where
+// the control channel is, and still has the read totals in its result; its
+// progress goes to the progress events (stats.progressSink).
+func TestControlQueryWritesNoProgressLines(t *testing.T) {
+	run, stderr, err := runControlQuery(t, config.Args{Progress: true}, "select name logformat csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stderr != "" {
+		t.Errorf("plain text on the control channel: %q", stderr)
+	}
+	if run.Read == nil || run.Read.Bytes != int64(len("name\nbeta\n")) || run.Read.Files != 1 {
+		t.Errorf("read totals = %+v, want the whole file", run.Read)
+	}
+}

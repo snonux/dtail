@@ -519,3 +519,25 @@ func TestDMapControlJSONWarnings(t *testing.T) {
 		})
 	}
 }
+
+// TestDMapControlJSONProgressFlag checks that --progress leaves the control
+// channel to JSON lines (startControlProcess fails the test on any other)
+// and that the response still has the read totals.
+func TestDMapControlJSONProgressFlag(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	for _, serverless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serverless=%v", serverless), func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			p := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", writeControlCSV(t), serverless, "--progress"))
+			result := p.ok("query", map[string]any{"query": "select name logformat csv"})
+			if read, _ := result["read"].(map[string]any); fmt.Sprint(result["rows"]) != "[[beta]]" ||
+				read["bytes"] != float64(len("name\nbeta\n")) || read["files"] != float64(1) {
+				t.Errorf("result with --progress: %v", result)
+			}
+			if err := p.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+		})
+	}
+}

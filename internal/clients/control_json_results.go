@@ -141,6 +141,9 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	runArgs.InteractiveQuery = false
 	runArgs.ControlIn, runArgs.ControlOut = "", ""
 	runArgs.Quiet = true
+	// No PROGRESS lines either, for the same reason: the progress of the
+	// run goes to progress, and its read totals into the result.
+	runArgs.Progress = false
 	runner, err := c.newQueryRunner(runArgs)
 	if err != nil {
 		return controlQueryRun{}, fmt.Errorf("unable to run the query: %w", err)

@@ -252,7 +252,8 @@ func formatBytes(n int64) string {
 // that stdout holds the data only, or nowhere without --progress. Interactive
 // sessions (and dmap's query builder) write none, as stderr would bypass the
 // paused output and the line editor; their STATS lines still carry the
-// progress fields.
+// progress fields. The one-shot run of a query request on the JSON control
+// channel has Progress cleared (QueryBuilderClient.runQuery).
 func (c *baseClient) progressOutput() io.Writer {
 	if !c.Progress || c.InteractiveQuery || c.QueryBuilder {
 		return nil
