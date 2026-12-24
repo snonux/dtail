@@ -26,7 +26,7 @@ Fields: severity, time, pid, caller, cpus, goroutines, cgocalls, loadavg, uptime
 ## Variables
 
 - Common (every format): `$hostname`, `$server` (alias), `$line`, `$empty`, `$timezone`, `$timeoffset` (seconds east of UTC).
-- `default` only: `$time` (raw timestamp), `$date`, `$hour`, `$minute`, `$second`, `$severity`/`$loglevel`, `$caller`, `$pid`, `$cpus`, `$goroutines`, `$cgocalls`, `$loadavg`, `$uptime`.
+- `default` only: `$time` (raw timestamp), `$date`, `$hour`, `$minute`, `$second`, `$severity`/`$loglevel`, `$caller`, `$pid`, `$cpus`, `$goroutines`, `$cgocalls`, `$loadavg`, `$uptime`. A `key=value` field of the line with one of these names is ignored.
 - Using a `$variable` the format cannot fill prints a plan-time warning (`warning: $service is not a known variable for log format "default"; did you mean bareword service?`).
 
 ## Field discovery

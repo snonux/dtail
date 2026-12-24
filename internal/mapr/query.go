@@ -113,7 +113,9 @@ func rejectUnterminatedString(queryStr string) error {
 	if strings.Count(queryStr, "\"")%2 == 0 {
 		return nil
 	}
-	return fmt.Errorf("%sunterminated string %q, its closing double quote is missing",
+	// The quote that lacks its partner need not be the last one: with an open
+	// string in front of a quoted outfile the last one opens nothing.
+	return fmt.Errorf("%sunterminated string %q: the number of double quotes is odd, a closing one is missing",
 		invalidQuery, queryStr[strings.LastIndexByte(queryStr, '"')+1:])
 }
 

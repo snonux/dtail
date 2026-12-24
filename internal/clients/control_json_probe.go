@@ -63,9 +63,12 @@ type controlProbeError struct {
 
 // fields answers with the catalog. With a table it first asks the servers
 // for a table probe of it (as :fields TABLE does) and returns that table
-// only; without one it probes first when no server answered yet, and waits
-// for the first session if none is up (probeConnected). Both waits end after
-// controlProbeWait at the latest.
+// only; without one it probes first when no server answered yet. In dmap
+// without a query that also waits for the first session if none is up
+// (probeConnected). Elsewhere it does not: no probe round follows a reconnect
+// of dtail (probeTargets), so nothing would end that wait, and the requests
+// behind this one would wait as well. Both waits end after controlProbeWait at
+// the latest.
 func (s *controlSession) fields(ctx context.Context, request controlRequest) (any, error) {
 	prober := s.client.prober
 	if prober.readsNoFiles() {
@@ -74,7 +77,11 @@ func (s *controlSession) fields(ctx context.Context, request controlRequest) (an
 	table := strings.TrimSpace(request.Table)
 	snap := prober.catalogSnapshot()
 	if len(snap.Servers) == 0 {
-		s.pause.holdOutput(func() { prober.probeConnected() })
+		probe := prober.probeNow
+		if args, _ := s.client.snapshotConnectionState(); isQueryBuilder(args) {
+			probe = prober.probeConnected
+		}
+		s.pause.holdOutput(func() { probe() })
 		snap = prober.catalogSnapshot()
 	}
 	if table != "" {

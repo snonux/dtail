@@ -95,7 +95,8 @@ func (p *interactiveProber) probeNow() (probeRoundResult, probeWaitStatus) {
 // probeConnected is probeNow for a caller that needs an answer rather than to
 // know what a round did: a round that had no connection to ask, as before
 // dmap holds its first session, ends at once and does not end the wait. The
-// session requests a round of its own when it comes up (holdSession).
+// session requests a round of its own when it comes up (holdSession), which
+// only the query builder's sessions do: elsewhere use probeNow.
 func (p *interactiveProber) probeConnected() (probeRoundResult, probeWaitStatus) {
 	return p.probeUntil(func(round probeRoundResult) bool {
 		return len(round.answered)+len(round.busy)+len(round.failed) > 0
