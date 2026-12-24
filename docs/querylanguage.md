@@ -222,7 +222,7 @@ The client rejects such a query before it connects. A job logs the error and wri
 
 ### Outfile
 
-* Without `append`, the result is written to `PATH.tmp` and renamed to `PATH`. With `append`, a CSV header is written only when the file is new or empty, a missing newline at the end of the file is added before the first new row (a result without rows leaves the file as it is), and `PATH.query` is replaced.
+* Without `append`, the result is written to `PATH.tmp` and renamed to `PATH`. With `append`, a CSV header is written only when the file is new or empty, a missing newline at the end of the file is added before the first new row (a result without rows leaves the file as it is; a file you may write but not read cannot be checked, so nothing is added and a warning is logged), and `PATH.query` is replaced.
 * `PATH.query` is replaced only after the result was written. An export that fails, e.g. because a value contains a newline, keeps the earlier `PATH.query`.
 * A relative `PATH` is relative to the client's working directory.
 * Only the bare, lower-case word `append` in front of a path turns on append mode. `outfile append` alone, `outfile "append"` and ``outfile `append` `` write a file named `append`; a word after a quoted or backticked `append` is rejected.

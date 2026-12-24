@@ -112,11 +112,15 @@ func (c *ptyCapture) waitFor(t *testing.T, from int, want string) int {
 }
 
 // requireConsecutivePayload requires the "payload N" lines of text to be
-// numbered from first on without a gap, a repeat or a swap.
+// numbered from first on without a gap, a repeat or a swap. pasteModeOff is
+// left out: the editor writes it when the session ends, without waiting for
+// output still being printed (that wait would hang on stopped output), so with
+// a full terminal buffer it can land between a line and its line break. It
+// shows nothing and no payload is lost. Any other text in a line is a fault.
 func requireConsecutivePayload(t *testing.T, text string, first int) int {
 	t.Helper()
 	next := first
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(text, pasteModeOff, ""), "\n") {
 		i := strings.Index(line, "payload ")
 		if i < 0 {
 			continue
