@@ -36,7 +36,7 @@ What a session does depends on the client:
 {"id": 2, "ok": false, "error": "invalid query: ..."}
 ```
 
-`id` can be any JSON value and comes back unchanged. Requests are handled one after the other. A request with a field that no command knows is rejected, so a typo does not run something else. Lines without `ok` are events:
+`id` can be any JSON value and comes back unchanged. Requests are handled one after the other. A request with a field that no command knows is rejected, so a typo does not run something else, and so is a line with anything after its JSON object, such as an extra `}`. Lines without `ok` are events:
 
 | Event | When |
 | --- | --- |

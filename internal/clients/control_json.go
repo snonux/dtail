@@ -353,20 +353,25 @@ func (s *controlSession) handleLine(ctx context.Context, line string) (quit bool
 
 // parseControlRequest decodes one request line. A field no command reads
 // is an error, not ignored: a misspelt "table" or "query" would otherwise
-// run the command without it and answer something else than was asked. The
-// id is returned also for a line that fails so, if it could be read, so
-// that its sender finds the response.
+// run the command without it and answer something else than was asked. So
+// is anything but blanks after the object: such a line is no request, and
+// what its sender meant is not known. The id is returned also for a line
+// that fails so, if it could be read, so that its sender finds the response.
 func parseControlRequest(line string) (controlRequest, error) {
 	var request controlRequest
 	decoder := json.NewDecoder(strings.NewReader(line))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
 		var lenient controlRequest
-		_ = json.Unmarshal([]byte(line), &lenient)
+		// Decoded as above, not with json.Unmarshal, which reads nothing of
+		// a line with something after its object.
+		_ = json.NewDecoder(strings.NewReader(line)).Decode(&lenient)
 		return controlRequest{ID: lenient.ID}, err
 	}
-	if decoder.More() {
-		return controlRequest{ID: request.ID}, errors.New("more than one JSON value on the line")
+	// Not decoder.More: it is made for the elements of an array or object
+	// and reports no more at a closing ] or }.
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return controlRequest{ID: request.ID}, errors.New("unexpected data after the JSON object")
 	}
 	return request, nil
 }

@@ -46,8 +46,9 @@ func runControlLines(t *testing.T, args config.Args, requests ...string) (lines 
 
 // TestControlLoopAnswersEveryRequest checks the loop of the JSON control
 // channel: the ready event first, then exactly one response per request
-// with the request's id, also for a request that is rejected, and the end
-// of the session at quit, after which nothing is handled.
+// with the request's id, also for a request that is rejected (one with
+// anything after its JSON object is not run, whatever its command), and
+// the end of the session at quit, after which nothing is handled.
 func TestControlLoopAnswersEveryRequest(t *testing.T) {
 	lines, quit := runControlLines(t, config.Args{Mode: omode.MapClient, QueryBuilder: true},
 		`{"id":1,"cmd":"help"}`,
@@ -59,24 +60,34 @@ func TestControlLoopAnswersEveryRequest(t *testing.T) {
 		`{"id":6,"cmd":"tail"}`,
 		`{"id":7,"cmd":"reload"}`,
 		`{"id":8,"cmd":"fields","tabel":"STATS"}`,
+		`{"id":11,"cmd":"show"}]`,
+		`{"id":12,"cmd":"quit"}}`,
+		`{"id":13,"cmd":"quit"} {"id":14,"cmd":"quit"}`,
+		`{"id":15,"cmd":"quit"},`,
+		`{"id":16,"cmdd":"quit"}]`,
+		"{\"id\":17,\"cmd\":\"show\"} \t",
 		`{"id":9,"cmd":"quit"}`,
 		`{"id":10,"cmd":"show"}`)
 	if !quit {
 		t.Fatal("quit did not end the session")
 	}
-	if len(lines) != 10 {
-		t.Fatalf("%d lines, want the ready event and 9 responses: %v", len(lines), lines)
+	if len(lines) != 16 {
+		t.Fatalf("%d lines, want the ready event and 15 responses: %v", len(lines), lines)
 	}
 	ready := lines[0]
 	if ready["event"] != "ready" || ready["protocol"] != float64(controlProtocol) || ready["workload"] != "builder" ||
 		strings.Contains(toJSON(t, ready["commands"]), `"tail"`) {
 		t.Fatalf("ready event: %v", ready)
 	}
-	wantIDs := []any{float64(1), "two", float64(3), nil, float64(5), float64(6), float64(7), float64(8), float64(9)}
-	wantOK := []bool{true, true, false, false, false, false, false, false, true}
+	wantIDs := []any{float64(1), "two", float64(3), nil, float64(5), float64(6), float64(7), float64(8),
+		float64(11), float64(12), float64(13), float64(15), float64(16), float64(17), float64(9)}
+	wantOK := []bool{true, true, false, false, false, false, false, false,
+		false, false, false, false, false, true, true}
+	const trailing = "invalid request, expected one JSON object per line: unexpected data after the JSON object"
 	// A misspelt field is rejected, with the request's id, not ignored.
 	wantErrors := []string{"", "", `unknown command "nope"`, "invalid request", `no "cmd"`, `no "tail" command`,
-		`reload requires "args"`, `unknown field "tabel"`, ""}
+		`reload requires "args"`, `unknown field "tabel"`,
+		trailing, trailing, trailing, trailing, `unknown field "cmdd"`, "", ""}
 	for i, response := range lines[1:] {
 		reason, _ := response["error"].(string)
 		if response["id"] != wantIDs[i] || response["ok"] != wantOK[i] || !strings.Contains(reason, wantErrors[i]) ||
