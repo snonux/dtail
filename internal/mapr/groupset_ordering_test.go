@@ -2,6 +2,8 @@ package mapr
 
 import (
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mimecast/dtail/internal/logging"
@@ -125,5 +127,83 @@ func TestGroupSetResultOrderIsDeterministicWithOrderByTies(t *testing.T) {
 		if !reflect.DeepEqual(keys, firstKeys) {
 			t.Fatalf("Non-deterministic tie-break detected on iteration %d: got %v, want %v", i, keys, firstKeys)
 		}
+	}
+}
+
+// TestGroupSetResultOrdersTextColumn checks that ordering by a column of text
+// follows the clause's direction. All text used to tie at the number 0, which
+// left the rows in group key order for both directions, so that a limit kept
+// the wrong rows.
+func TestGroupSetResultOrdersTextColumn(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// names holds the ordered column of the groups 0, 1, 2, ...
+		names      []string
+		ascending  []string
+		descending []string
+	}{
+		{"text", []string{"beta", "alpha", "zeta"},
+			[]string{"alpha", "beta", "zeta"}, []string{"zeta", "beta", "alpha"}},
+		{"numbers are not compared as text", []string{"9", "10", "-1", "2.5"},
+			[]string{"-1", "2.5", "9", "10"}, []string{"10", "9", "2.5", "-1"}},
+		{"equal numbers keep the group key order", []string{"2.0", "1", "2", "02"},
+			[]string{"1", "2.0", "2", "02"}, []string{"2.0", "2", "02", "1"}},
+		// Text keeps the place of the number 0 among numbers, so a "-" of a
+		// numeric column does not displace its largest or smallest number.
+		{"text among numbers", []string{"b", "10", "-", "-3", "0", "9", "a"},
+			[]string{"-3", "0", "-", "a", "b", "9", "10"},
+			[]string{"10", "9", "b", "a", "-", "0", "-3"}},
+		// ParseFloat accepts "nan", which as a number compares to nothing and
+		// would leave its neighbours unsorted.
+		{"nan is text", []string{"zeta", "nan", "alpha"},
+			[]string{"alpha", "nan", "zeta"}, []string{"zeta", "nan", "alpha"}},
+		{"out of range numbers", []string{"1e999", "5", "-1e999"},
+			[]string{"-1e999", "5", "1e999"}, []string{"1e999", "5", "-1e999"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assertNameOrder(t, "rorder", tt.names, tt.ascending)
+			assertNameOrder(t, "order", tt.names, tt.descending)
+		})
+	}
+}
+
+// assertNameOrder runs a query with the given order clause over one group per
+// name, checks the order of all rows, and that a limit prints the first row.
+func assertNameOrder(t *testing.T, clause string, names, want []string) {
+	t.Helper()
+	query, err := NewQuery("select name from stats group by id "+clause+" by name limit 1", logging.NopLogger{})
+	if err != nil {
+		t.Fatalf("Unable to parse query: %v", err)
+	}
+	groupSet := NewGroupSet(logging.NopLogger{})
+	for i, name := range names {
+		if err := groupSet.GetSet(strconv.Itoa(i)).Aggregate("name", Last, name, false); err != nil {
+			t.Fatalf("Aggregate failed for %s: %v", name, err)
+		}
+	}
+
+	table, err := groupSet.ResultTable(query)
+	if err != nil {
+		t.Fatalf("ResultTable: %v", err)
+	}
+	got := make([]string, len(table.Rows))
+	for i, row := range table.Rows {
+		got[i] = row[0]
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s by name: got %v, want %v", clause, got, want)
+	}
+
+	text, _, err := groupSet.Result(query, -1, nil)
+	if err != nil {
+		t.Fatalf("Result: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	if row := strings.TrimSpace(lines[len(lines)-1]); len(lines) != 3 || row != want[0] {
+		t.Errorf("%s by name limit 1: got row %q of %d lines, want %q", clause, row, len(lines), want[0])
 	}
 }

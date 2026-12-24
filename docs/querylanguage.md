@@ -182,7 +182,7 @@ Two mistakes are common:
 
 Without `group by`, a query groups by its first select field. `select count(*)` is a single group, while `select count($line)` alone gives every distinct line a group of its own.
 
-Rows are sorted by the group key, unless `order` (descending) or `rorder` (ascending) names one of the select fields. `order by x asc` is rejected; use `rorder` instead.
+Rows are sorted by the group key, unless `order` (descending) or `rorder` (ascending) names one of the select fields. `order by x asc` is rejected; use `rorder` instead. Numbers are compared as numbers and text byte by byte, so upper case letters come before lower case ones. In a column with both, text (also an empty or missing value) takes the place of the number 0. Rows with equal values stay sorted by the group key.
 
 A printed result shows at most 10 rows unless the query has a `limit`, and a warning then gives the total number of rows. An outfile gets all rows unless the query has a `limit`.
 
