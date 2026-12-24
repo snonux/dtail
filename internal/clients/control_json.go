@@ -107,6 +107,9 @@ type controlReady struct {
 	Files    []string `json:"files"`
 	Servers  int      `json:"servers"`
 	Commands []string `json:"commands"`
+	// Warnings are what the client would have written to stderr about its
+	// command line, e.g. a $variable of --query that no log line fills.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // controlWriter writes the lines of the control channel, one JSON value
@@ -380,6 +383,7 @@ func (c *baseClient) controlReadyEvent() controlReady {
 		Files:    nonNilStrings(c.sessionFiles()),
 		Servers:  len(connections),
 		Commands: controlCommandNames(args),
+		Warnings: c.planWarnings,
 	}
 }
 

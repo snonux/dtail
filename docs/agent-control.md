@@ -40,7 +40,7 @@ What a session does depends on the client:
 
 | Event | When |
 | --- | --- |
-| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. |
+| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its command line, for example an unknown `$variable` in `--query`. |
 | `progress` | While a `dmap` `query` request runs, with the request's `id`: `bytes`, `total`, `percent`, `files`, `filesTotal`, `bytesPerSecond`, `eta` and more. |
 | `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. |
 
@@ -77,7 +77,7 @@ A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `tru
  "read":{"bytes":1288490188,"total":1288490188,"files":4,"filesTotal":4,"reporting":2,"servers":2}}}
 ```
 
-Check `warnings` in the result before you treat it as complete: it names files that could not be read and servers whose session ended early.
+Check `warnings` in the result before you treat it as complete: it names `$variables` of the query that no log line fills, files that could not be read and servers whose session ended early.
 
 A one-shot request needs no FIFO:
 

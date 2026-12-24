@@ -103,6 +103,11 @@ type baseClient struct {
 	// control writes the responses and events of the JSON control channel
 	// (--control json); it writes nowhere until startJSONControl opened it.
 	control *controlWriter
+	// planWarnings are the warnings about the query and the flags the client
+	// was created with, kept for the JSON control channel, whose stderr
+	// takes no plain text: in its ready event, or in the result of a query
+	// request (MaprClient.resultWarnings). Set before Start.
+	planWarnings []string
 }
 
 func newBaseClient(args config.Args, cfg config.RuntimeConfig, loggers LoggerDependencies,

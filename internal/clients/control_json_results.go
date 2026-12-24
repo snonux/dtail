@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/mimecast/dtail/internal/mapr"
@@ -48,8 +49,9 @@ type controlResultEvent struct {
 type controlQueryRun struct {
 	controlResult
 	Status int `json:"status"`
-	// Warnings are the reasons the result may be incomplete, per server: a
-	// file that could not be read, a failed command, a session cut short.
+	// Warnings are the reasons the result may not be what was asked for: a
+	// $variable of the query that no log line fills, and per server a file
+	// that could not be read, a failed command, a session cut short.
 	Warnings []string `json:"warnings,omitempty"`
 	// Read is how much of the files the servers read for the result (the
 	// read progress at the end of the run); nil when no server reported
@@ -132,10 +134,12 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	runArgs := c.runArgs
 	runArgs.What = files
 	runArgs.QueryStr = query
-	// A one-shot run without a control channel of its own, and without
-	// periodic connection statistics in the session's output.
+	// A one-shot run without a control loop of its own, and without
+	// periodic connection statistics in the session's output. Control stays
+	// set: stderr may be the session's control channel, so the run must not
+	// write its plan warnings there (MaprClient.planWarnings).
 	runArgs.InteractiveQuery = false
-	runArgs.Control, runArgs.ControlIn, runArgs.ControlOut = "", "", ""
+	runArgs.ControlIn, runArgs.ControlOut = "", ""
 	runArgs.Quiet = true
 	runner, err := c.newQueryRunner(runArgs)
 	if err != nil {
@@ -165,11 +169,12 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	return run, nil
 }
 
-// resultWarnings returns, each as "<server>: <reason>", why the result of a
-// finished run may lack data: the reasons dmap warns about
+// resultWarnings returns why the result of a finished run may not be what
+// was asked for: the warnings about its query (planWarnings) and, each as
+// "<server>: <reason>", the reasons dmap warns about
 // (incompleteResultReasons) and the files that could not be read.
 func (c *MaprClient) resultWarnings() []string {
-	warnings := c.incompleteResultReasons()
+	warnings := append(slices.Clone(c.planWarnings), c.incompleteResultReasons()...)
 	for _, session := range c.snapshotSessions() {
 		_, fileFailures := sessionOutcome(session.conn.Server(), session.conn.Handler())
 		warnings = append(warnings, fileFailures...)
