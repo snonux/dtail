@@ -35,6 +35,7 @@ Every line is accepted. Its `|`-separated `key=value` fields become fields; fiel
 * A row may have fewer columns than the header. More columns are a parse error.
 * Values and header names containing commas or double quotes use standard CSV quoting (`"a ""b"", c"`).
 * Blank lines are skipped, also in front of the header. A row whose only value is empty is written as `""`.
+* A first line that is not valid csv (for example a stray double quote) is reported as an error, and the next line is taken as the header. With `--time` that does not work: the time filter always passes the first line on as the header, so the real header is dropped and the first row in the range is taken for it: the columns get wrong names and that row is not counted. Remove the bad line, or query without `--time`.
 * A record must fit on one line. Embedded CR or LF is not supported, and exporting such a value fails instead of writing broken rows.
 * Query outfiles use the same encoding, so `logformat csv` can read them.
 

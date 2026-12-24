@@ -47,7 +47,7 @@ logformat NAME
 ## Rules the parser enforces
 
 - Without `group by`, the first selected field is the group (so `select count($line)` alone counts each distinct line; use `count(*)` for one total). A plain selected field means `last(field)`.
-- `order`/`rorder` take one field that must also be selected; `order by x asc` is rejected (use `rorder`).
+- `order`/`rorder` take one field that must also be selected; `order by x asc` is rejected (use `rorder`). Numbers sort as numbers and text byte by byte; in a column with both, text (also an empty or missing value) takes the place of the number 0.
 - Each select item at most once (`count(x),count(x)` rejected); different aggregations of one field are fine.
 - One value per `from`, `order`, `interval`, `limit`, `logformat`, `outfile`; an extra word is an error (`unexpected word "gro" after the value of the 'limit' clause`).
 - An empty `set` or `group by`, a `where` without a condition in front of another clause, a trailing `and` and a string without its closing double quote are rejected. With several `where` clauses all conditions must hold and with several `set` clauses all assignments run; with several `order`/`rorder` clauses the last one decides.
