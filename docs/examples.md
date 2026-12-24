@@ -118,12 +118,25 @@ By default a client prints its diagnostics (`INFO`, `WARN` and `ERROR` lines) to
 
 ![dgrep](images/dgrep.gif "Grep example")
 
-`--grep` is an alias for `--regex`. Context lines and limits work as with `grep` (the animation shows them), which makes `dgrep` handy for searching old application logs:
+`--grep` is an alias for `--regex`. Context lines and limits work as with `grep` (the animation shows them), with one exception described below, which makes `dgrep` handy for searching old application logs:
 
 ```console
 % dgrep --servers serverlist.txt --before 2 --after 2 --max 10 \
     --grep ERROR '/var/log/app/*.log'
 ```
+
+The exception is `--max` together with `--after`: `dgrep` stops at the next matching line after the last one counted by `--max`, also when that cuts off lines asked for with `--after`. GNU `grep` prints all of the trailing context, including further matching lines in it. With a file of the lines `lead`, `hit1`, `hit2`, `tail` and `end`:
+
+```console
+% dgrep --plain --files sample.log --regex hit --max 1 --after 2
+hit1
+% grep -m 1 -A 2 hit sample.log
+hit1
+hit2
+tail
+```
+
+`--before` does not change this: with `--before 1` both print `lead` first.
 
 ### Searching a time range
 

@@ -450,8 +450,10 @@ func (fp *filteringProcessor) maxCountReached() bool {
 }
 
 // finishContextMatch advances query state only after a successful emission.
-// With max+after, the legacy stop boundary is the NEXT match, even if the
-// requested trailing context ended earlier. Both input paths preserve it.
+// With max+after, the legacy stop boundary is the NEXT match, whether the
+// requested trailing context ended earlier or is still incomplete. GNU grep
+// prints the whole trailing context instead; docs/examples.md documents the
+// difference. Both input paths preserve it.
 func (fp *filteringProcessor) finishContextMatch() error {
 	// Update max count
 	if fp.ltx.MaxCount > 0 {

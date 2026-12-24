@@ -130,6 +130,23 @@ func TestContextFilterMatchesReference(t *testing.T) {
 	}
 }
 
+// TestContextFilterMaxStopsAtNextMatch pins the example of docs/examples.md
+// where dgrep differs from GNU grep: the match after the last one counted by
+// max ends the read, although trailing context lines are still due.
+func TestContextFilterMaxStopsAtNextMatch(t *testing.T) {
+	re, err := regex.New("hit", regex.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []string{"lead", "hit1", "hit2", "tail", "end"}
+	for _, raw := range []bool{false, true} {
+		verifyContextSequence(t, lcontext.LContext{MaxCount: 1, AfterContext: 2}, re, input, raw,
+			[]string{"hit1"}, []uint64{2}, 2)
+		verifyContextSequence(t, lcontext.LContext{MaxCount: 1, AfterContext: 2, BeforeContext: 1}, re,
+			input, raw, []string{"lead", "hit1"}, []uint64{1, 2}, 2)
+	}
+}
+
 func verifyContextSequence(t *testing.T, ltx lcontext.LContext, re regex.Regex, input []string,
 	raw bool, want []string, nums []uint64, wantStop int) {
 	t.Helper()
