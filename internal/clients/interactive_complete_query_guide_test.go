@@ -96,6 +96,9 @@ func TestGuidedQueryTargetSession(t *testing.T) {
 			"currentConnections ", "lifetimeConnections ", "$hostname ", "$time ")},
 		{line: ":query from STATS select count(", candidates: []string{"currentConnections)",
 			"lifetimeConnections)", "$hostname)", "$time)"}},
+		// The parser rejects count() without a field, but Tab still fills it in.
+		{line: ":query from STATS select count(|)", candidates: []string{"currentConnections)",
+			"lifetimeConnections)", "$hostname)", "$time)"}},
 		{line: ":query from STATS select count(currentConnections) ",
 			candidates: []string{"where ", "group by ", "order by ", "limit "}, hint: commaItemHint},
 		// Right after the ) Tab inserted: the blank, and the same step.

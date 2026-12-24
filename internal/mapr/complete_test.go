@@ -508,11 +508,11 @@ func TestAnalyzePartialTokenKinds(t *testing.T) {
 		{"foo select median(x),`y`,count(a)b", []kindedText{{"foo", TokenUnknown},
 			{"select", TokenKeyword}, {"median(x)", TokenUnknown}, {"`y`", TokenField},
 			{"count(a)b", TokenUnknown}}},
-		// A set value is a function call only if it ends with ")".
+		// A set value with a parenthesis is a function call, or malformed.
 		{"set $a = md5sum(x)b $b = md5sum(x $c = md5sum(x))", []kindedText{
 			{"set", TokenKeyword}, {"$a", TokenVariable}, {"=", TokenOperator},
-			{"md5sum(x)b", TokenField}, {"$b", TokenVariable}, {"=", TokenOperator},
-			{"md5sum(x", TokenField}, {"$c", TokenVariable}, {"=", TokenOperator},
+			{"md5sum(x)b", TokenUnknown}, {"$b", TokenVariable}, {"=", TokenOperator},
+			{"md5sum(x", TokenUnknown}, {"$c", TokenVariable}, {"=", TokenOperator},
 			{"md5sum(x))", TokenUnknown}}},
 		{`select "" from a b where x =~ 1 set a = sha1(x) $b == 1`, []kindedText{
 			{"select", TokenKeyword}, {`""`, TokenUnknown}, {"from", TokenKeyword},

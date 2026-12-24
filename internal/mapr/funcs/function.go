@@ -30,8 +30,9 @@ var functionTable = [...]Function{
 }
 
 // NewFunctionStack parses the input string, e.g. foo(bar("arg")) and returns
-// a corresponding function stack. It returns an error for malformed inputs
-// such as unbalanced parentheses (e.g. "foo(", "foo(bar)baz").
+// a corresponding function stack and the field name it is applied to. It
+// returns an error for malformed inputs: unbalanced parentheses ("foo("), text
+// after a call ("foo(bar)baz") and a call without a field ("foo()").
 func NewFunctionStack(in string) (FunctionStack, string, error) {
 	var fs FunctionStack
 
@@ -53,11 +54,10 @@ func NewFunctionStack(in string) (FunctionStack, string, error) {
 		aux = aux[index+1 : len(aux)-1]
 	}
 
-	// Validate that no unbalanced parentheses remain in the argument string.
-	// Inputs like "foo(bar)baz" leave "bar)baz" after stripping, and inputs
-	// ending with "(" (no closing ")") are accepted as plain field literals
-	// without this check — both produce silently wrong behavior.
-	if err := validateParenBalance(aux, in); err != nil {
+	// What remains must be a field name. A malformed call left over here would
+	// be looked up as a field no line has, and its text (the same for every
+	// line) used as the value.
+	if err := validateArgument(aux, in); err != nil {
 		return fs, "", err
 	}
 
@@ -87,11 +87,15 @@ func lookupCallback(name string) (CallbackFunc, error) {
 	return nil, fmt.Errorf("unknown function '%s'", name)
 }
 
-// validateParenBalance checks that the remaining argument string contains no
-// unbalanced parentheses. A negative depth means a stray ')' was found; a
-// non-zero depth after the loop means an unclosed '(' was found. The original
-// full expression is included in the error message for context.
-func validateParenBalance(aux, original string) error {
+// validateArgument checks that the remaining argument string is a field name:
+// not empty and without any parentheses. A negative depth means a stray ')' was
+// found; a non-zero depth after the loop means an unclosed '(' was found;
+// balanced parentheses are a call followed by more text. The original full
+// expression is included in the error message for context.
+func validateArgument(aux, original string) error {
+	if aux == "" {
+		return fmt.Errorf("malformed function expression %q: missing field", original)
+	}
 	depth := 0
 	for _, r := range aux {
 		switch r {
@@ -106,6 +110,10 @@ func validateParenBalance(aux, original string) error {
 	}
 	if depth != 0 {
 		return fmt.Errorf("malformed function expression %q: unclosed '(' in argument", original)
+	}
+	if strings.Contains(aux, "(") {
+		return fmt.Errorf("malformed function expression %q: expected FUNCTION(FIELD), "+
+			"with nothing after the closing ')'", original)
 	}
 	return nil
 }

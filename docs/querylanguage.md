@@ -133,6 +133,7 @@ A condition on a field the line does not have is false, also with the negating o
 * `set` runs after `where` and before grouping. You can select and group by the variable, but a `where` condition on it is false, as `where` runs first.
 * Put blanks around the `=` (`set $a = $b`, not `set $a=$b`). The name must start with `$`.
 * Functions nest, and the inner one runs first: `set $h = md5sum(maskdigits($line))`.
+* A function needs a field, its closing `)` and nothing after that: `md5sum()`, `md5sum(f` and `md5sum(f)x` are rejected. Escape a field name with parentheses in [backticks](#escaping-keywords).
 * The right side is a number, a quoted string, a field or a function of a field. If the line does not have that field, the field name itself is used as the value.
 
 ## Fields and quoting
@@ -203,7 +204,7 @@ Each server sends its aggregates once per `interval`. The client reports about a
 * `from`, `order`, `rorder`, `interval`, `limit`, `logformat` and `outfile` take one value. A further word is rejected by name, e.g. `unexpected word "gro" after the value of the 'limit' clause`. Older releases ignored such words.
 * `order` and `rorder` take one field, which must also be in `select`. The direction word that matches the clause (`order ... desc`, `rorder ... asc`) changes nothing; the opposite one is rejected.
 * In `select` and `group by` every word is a field, so `select count(x) gro` selects a field named `gro`. Only a bare `by` is rejected there (`select count(x) gropu by x`), as it is almost certainly a typo.
-* `limit` must not be negative, and `interval` must be a non-negative number. Nothing may follow the `)` of an aggregation (`count(foo)bar`).
+* `limit` must not be negative, and `interval` must be a non-negative number. An aggregation needs a field: `count()` is rejected, use `count(*)` to count every line. Nothing may follow its `)` (`count(foo)bar`).
 * A where or set condition with a missing part is rejected, and so are `set` and `group by` without a value, `where` without a condition in front of another clause, and an `and` with no condition after it. Only a `where` at the very end of the query is accepted as no condition.
 * When a query has several `order by` and `rorder by` clauses, the last one decides the field and the direction.
 
