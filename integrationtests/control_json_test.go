@@ -541,3 +541,47 @@ func TestDMapControlJSONProgressFlag(t *testing.T) {
 		})
 	}
 }
+
+// TestDMapControlJSONOutfile checks that a query request with an outfile
+// answers with its path once it was written, and fails with the reason when
+// it can not be, after which the session goes on; a dmap started with the
+// query reports the failure in its final result event and exits 0, as
+// without a control channel.
+func TestDMapControlJSONOutfile(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	for _, serverless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serverless=%v", serverless), func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			file := writeControlCSV(t)
+			report := filepath.Join(filepath.Dir(file), "report.csv")
+			unwritable := "select name logformat csv outfile " + filepath.Join(filepath.Dir(file), "missing", "report.csv")
+
+			held := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless))
+			if reason := held.fails("query", map[string]any{"query": unwritable}); !strings.Contains(reason, "no such file or directory") {
+				t.Errorf("query with an unwritable outfile rejected with %q", reason)
+			}
+			result := held.ok("query", map[string]any{"query": "select name logformat csv outfile " + report})
+			if written, err := os.ReadFile(report); err != nil || string(written) != "name\nbeta\n" ||
+				result["final"] != true || result["outfile"] != report {
+				t.Errorf("outfile %q (%v), result %v", written, err, result)
+			}
+			if err := held.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+
+			started := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless, "--query", unwritable))
+			if err := started.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+			last := map[string]any{}
+			for line := range started.lines {
+				last = line
+			}
+			if last["event"] != "result" || last["final"] != true ||
+				!strings.Contains(fmt.Sprint(last["error"]), "no such file or directory") {
+				t.Errorf("last line %v, want a final result event with the error", last)
+			}
+		})
+	}
+}

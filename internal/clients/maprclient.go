@@ -65,9 +65,10 @@ type MaprClient struct {
 	// query's (see incompleteResultReasons).
 	queryMarks queryFailureMarks
 	// resultSink, if set, gets the results of a query without an outfile
-	// as data instead of the table being printed (sinkResults): the result
-	// events of a JSON control channel, or the result of its query
-	// request. Set before Start.
+	// as data instead of the table being printed (sinkResults), the path of
+	// an outfile written, and the error of a final result that could not be
+	// reported (sinkFailure): the result events of a JSON control channel,
+	// or the result of its query request. Set before Start.
 	resultSink func(controlResult)
 	// partialShown is set while the last table printed carries the note that
 	// it is not final (partialNote).
@@ -630,13 +631,23 @@ func (c *MaprClient) reportResults(finalResult bool) error {
 }
 
 // reportResultsTo is reportResults printing and logging to out: the
-// client logger, or controlLogger on the control loop.
+// client logger, or controlLogger on the control loop. The error of a final
+// result also goes to the result sink, whose reader does not see the log.
 func (c *MaprClient) reportResultsTo(out clientlog.Logger, finalResult bool) error {
 	snapshot := c.session.Snapshot()
 	if snapshot.Query == nil || snapshot.GlobalGroup == nil {
 		return nil
 	}
+	err := c.reportSnapshot(out, snapshot, finalResult)
+	if err != nil && finalResult {
+		c.sinkFailure(snapshot.Query, err)
+	}
+	return err
+}
 
+// reportSnapshot reports the result of snapshot where its query and the
+// client want it: in the outfile, to the result sink or printed to out.
+func (c *MaprClient) reportSnapshot(out clientlog.Logger, snapshot maprclient.SessionSnapshot, finalResult bool) error {
 	if snapshot.Query.HasOutfile() {
 		err := c.writeResultsToOutfile(out, snapshot, finalResult)
 		if err == nil && finalResult && c.resultSink != nil {
@@ -871,6 +882,7 @@ func (c *MaprClient) appendReplacedResult(previous maprclient.SessionSnapshot) {
 	if err := c.writeCumulativeResult(previous, true); err != nil {
 		// On the control loop: never the client logger (controlLogger).
 		c.controlLogger().Error("Unable to append the replaced query's mapreduce result", err)
+		c.sinkFailure(previous.Query, err)
 	}
 }
 

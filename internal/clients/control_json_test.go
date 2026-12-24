@@ -480,3 +480,68 @@ func TestControlQueryWritesNoProgressLines(t *testing.T) {
 		t.Errorf("read totals = %+v, want the whole file", run.Read)
 	}
 }
+
+// TestControlQueryFailsWithItsOutfile checks that a query request whose
+// result could not be written to its outfile is an error that names the
+// reason, not an empty result, and that one that was written returns the
+// path.
+func TestControlQueryFailsWithItsOutfile(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing", "report.csv")
+	for _, clause := range []string{"outfile ", "outfile append "} {
+		run, stderr, err := runControlQuery(t, config.Args{}, "select name logformat csv "+clause+missing)
+		if err == nil || !strings.Contains(err.Error(), "no such file or directory") || !strings.Contains(err.Error(), missing) {
+			t.Errorf("%s in a missing directory: result %+v, error %v", clause, run, err)
+		}
+		if stderr != "" {
+			t.Errorf("plain text on the control channel: %q", stderr)
+		}
+	}
+	report := filepath.Join(dir, "report.csv")
+	run, _, err := runControlQuery(t, config.Args{}, "select name logformat csv outfile "+report)
+	if err != nil || !run.Final || run.Outfile != report {
+		t.Fatalf("writable outfile: result %+v, error %v", run, err)
+	}
+	if written, err := os.ReadFile(report); err != nil || string(written) != "name\nbeta\n" {
+		t.Fatalf("outfile holds %q, %v", written, err)
+	}
+}
+
+// TestControlResultEventOfAFailedOutfile checks that a session that runs a
+// query emits a final result event with the error when the last result of
+// the query can not be written: at the end of the session, when :tail drops
+// the query and when a reload replaces an "outfile append" query. An
+// interim report that fails emits none: it is tried again.
+func TestControlResultEventOfAFailedOutfile(t *testing.T) {
+	outfile := filepath.Join(t.TempDir(), "missing", "result.csv")
+	for name, end := range map[string]func(*MaprClient){
+		"finish":  func(c *MaprClient) { _ = c.finish(nil, 0) },
+		"drop":    func(c *MaprClient) { c.dropQuery(2) },
+		"replace": func(c *MaprClient) { _ = c.commitSessionSpec(SessionSpec{Query: "select count(foo)"}, 2) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newOutfileTestClient(outfileTestQuery(t, outfile, true), DefaultMode)
+			c.mu = newBaseClientMu()
+			c.Args = config.Args{Mode: omode.TailClient}
+			mergeOutfileTestRow(t, c.session.Snapshot(), 7)
+			var out bytes.Buffer
+			c.control = &controlWriter{}
+			c.control.open(&out)
+			c.resultSink = c.emitControlResult
+
+			if err := c.reportResults(false); err == nil || out.Len() != 0 {
+				t.Fatalf("interim report: error %v, events %q", err, out.String())
+			}
+			end(c)
+			var event map[string]any
+			if err := json.Unmarshal(out.Bytes(), &event); err != nil {
+				t.Fatalf("events %q, want one: %v", out.String(), err)
+			}
+			reason, _ := event["error"].(string)
+			if event["event"] != "result" || event["final"] != true || event["outfile"] != nil ||
+				!strings.Contains(reason, "no such file or directory") {
+				t.Fatalf("event %v, want a final result with the error", event)
+			}
+		})
+	}
+}

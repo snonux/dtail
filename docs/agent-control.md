@@ -42,7 +42,7 @@ What a session does depends on the client:
 | --- | --- |
 | `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its command line, for example an unknown `$variable` in `--query`. |
 | `progress` | While a `dmap` `query` request runs, with the request's `id`: `bytes`, `total`, `percent`, `files`, `filesTotal`, `bytesPerSecond`, `eta` and more. |
-| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. |
+| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. If the last result of a query cannot be written to its `outfile`, `error` says why. |
 
 ## Commands
 
@@ -60,7 +60,7 @@ What a session does depends on the client:
 | `help` | | The commands and the interactive help text. |
 | `quit` | | Ends the session. The end of the input does the same. |
 
-A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `truncated` tell you when there are more. A query with an `outfile` clause writes the file and returns its path in `outfile` instead of rows.
+A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `truncated` tell you when there are more. A query with an `outfile` clause writes the file and returns its path in `outfile` instead of rows. If the file cannot be written, the `query` request fails (`"ok": false`) with the reason in `error`.
 
 ## Example
 
