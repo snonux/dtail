@@ -13,7 +13,8 @@ import (
 // pieces with their kinds (spans), and at any point it can tell what may
 // follow (expect). Like the parser, a clause keyword starts a new clause
 // whatever came before, and a later clause of a kind replaces an earlier
-// one.
+// one, except that the conditions of all where clauses hold (the walker
+// keeps none of them, only the state within the current clause).
 type partialWalker struct {
 	spans  []PartialToken
 	clause string

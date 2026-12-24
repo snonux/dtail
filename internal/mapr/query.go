@@ -269,15 +269,20 @@ func SelectableTable(name string) bool {
 	return TableName(name) == name
 }
 
+// parseWhereClause parses the conditions of a where clause and adds them to
+// those of the where clauses before it: a line must satisfy every condition
+// of the query, as if the clauses were joined with and. A later clause used
+// to replace the earlier ones, which silently let lines they exclude pass.
 func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
 	remaining, found := tokensConsume(tokens)
 	// A where at the very end of the query has always been accepted as no
-	// condition. In front of another clause its condition is missing.
+	// condition; it leaves those of earlier where clauses in place. In front
+	// of another clause its condition is missing.
 	if len(found) == 0 && len(remaining) > 0 {
 		return remaining, errors.New(invalidQuery + "expected condition after 'where'")
 	}
-	var err error
-	q.Where, err = makeWhereConditions(found)
+	conditions, err := makeWhereConditions(found)
+	q.Where = append(q.Where, conditions...)
 	return remaining, err
 }
 
