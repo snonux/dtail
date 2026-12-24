@@ -144,13 +144,12 @@ func (g *GroupSet) WriteResult(query *Query, finalResult bool) error {
 		return err
 	}
 
-	// By default, also write the CSV header.
-	writeHeader := true
-
-	// In append mode, only write CSV header when file doesn't exist yet or is empty.
+	// By default, also write the CSV header. In append mode, what the file
+	// already holds decides that and how the first new record starts.
+	writeHeader, unterminated := true, false
 	if query.Outfile.AppendMode {
-		if info, statErr := os.Stat(query.Outfile.FilePath); statErr == nil && info.Size() > 0 {
-			writeHeader = false
+		if writeHeader, unterminated, err = g.inspectAppendOutfile(query.Outfile.FilePath); err != nil {
+			return err
 		}
 	}
 
@@ -159,7 +158,7 @@ func (g *GroupSet) WriteResult(query *Query, finalResult bool) error {
 		return err
 	}
 
-	writeErr := g.resultWriteUnformatted(query, rows, fd, writeHeader)
+	writeErr := g.resultWriteUnformatted(query, rows, &recordWriter{w: fd, unterminated: unterminated}, writeHeader)
 	if query.Outfile.AppendMode {
 		return closeWrittenFile(fd, writeErr, query.Outfile.FilePath)
 	}
@@ -171,6 +170,55 @@ func (g *GroupSet) WriteResult(query *Query, finalResult bool) error {
 	}
 	g.logger.Info("Successfully renamed outfile to", query.Outfile.FilePath)
 	return nil
+}
+
+// inspectAppendOutfile reports how to append to the outfile at path: with a CSV
+// header only when it doesn't exist yet or is empty, and after ending its last
+// record when that lacks the final newline (unterminated). A file that may be
+// written but not read cannot be checked; it is appended to as it is, with a
+// warning, because failing here would lose the result.
+func (g *GroupSet) inspectAppendOutfile(path string) (writeHeader, unterminated bool, err error) {
+	info, statErr := os.Stat(path)
+	if statErr != nil || info.Size() == 0 {
+		// Opening the outfile reports a path that cannot be used.
+		return true, false, nil
+	}
+	if !info.Mode().IsRegular() {
+		return false, false, nil
+	}
+	fd, err := os.Open(path)
+	if errors.Is(err, os.ErrPermission) {
+		g.logger.Warn("Unable to check whether the outfile ends in a newline, appending anyway", path, err)
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("check end of outfile: %w", err)
+	}
+	last := make([]byte, 1)
+	_, readErr := fd.ReadAt(last, info.Size()-1)
+	if err := errors.Join(readErr, fd.Close()); err != nil {
+		return false, false, fmt.Errorf("check end of outfile %q: %w", path, err)
+	}
+	return false, last[0] != '\n', nil
+}
+
+// recordWriter writes CSV records to an outfile. When the last record already
+// in the file is unterminated, the first write ends it, so that the first new
+// record does not continue it. A result that writes nothing (no rows, or
+// rejected by the validation) therefore leaves the file as it was.
+type recordWriter struct {
+	w            io.Writer
+	unterminated bool
+}
+
+func (r *recordWriter) Write(data []byte) (int, error) {
+	if r.unterminated {
+		if _, err := io.WriteString(r.w, "\n"); err != nil {
+			return 0, err
+		}
+		r.unterminated = false
+	}
+	return r.w.Write(data)
 }
 
 func (g *GroupSet) getOutfileFD(query *Query) (*os.File, error) {
