@@ -307,8 +307,9 @@ const quotedWordExpect = ExpectValue | ExpectOutfilePath | ExpectTable |
 // value, so nothing is expected there); a quoted $variable to set is
 // rejected. The
 // parser would take some others quoted (a where operator, the = of set, an
-// aggregation such as select "count(x)", by, and, append), but nobody
-// quotes them, so they are not expected there either.
+// aggregation such as select "count(x)"), but nobody quotes them, so they
+// are not expected there either. A quoted by, and or append is a name, a
+// string or a path, not that word.
 func quotedExpect(clause string) Expect {
 	if clause == "select" || clause == "group" {
 		return quotedWordExpect | ExpectField

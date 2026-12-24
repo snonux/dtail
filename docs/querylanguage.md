@@ -140,7 +140,7 @@ A condition on a field the line does not have is false, also with the negating o
 Barewords are the `key=value` fields of a line (`service`, `bytes`). `$`-variables are set by DTail (`$hostname`, `$line`, ...) or by `set`. Which fields exist depends on the [log format](./logformats.md).
 
 * Outside quotes a comma is the same as a blank: `select a b` means `select a,b`.
-* In `select`, `group by`, `order by` and `from`, a quoted word is a field or table name and may contain blanks and commas (`select "foo bar"`).
+* In `select`, `group by`, `order by` and `from`, a quoted word is a field or table name and may contain blanks and commas (`select "foo bar"`). A quoted `"by"` is the field `by`, not the optional word `by` (`group "by"` groups by that field).
 * In `where` and `set`, a quoted word is a string literal. Backticks inside the quotes are part of the string: ``where $line eq "`alpha`"`` matches the line `` `alpha` ``, not `alpha`.
 
 ### Escaping keywords

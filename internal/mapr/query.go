@@ -296,8 +296,19 @@ func (q *Query) parseSetClause(tokens []token) ([]token, error) {
 	return remaining, err
 }
 
+// consumeOptionalBy drops the optional by at the start of a group, order or
+// rorder clause. Only the bare word is it: a quoted "by" is a field, as an
+// escaped `by` is, and used to be dropped as well, so that group "by" had no
+// field left. AnalyzePartial uses the same rule (isBareWord).
+func consumeOptionalBy(tokens []token) []token {
+	if len(tokens) > 0 && isBareWord(tokens[0], "by") {
+		return tokens[1:]
+	}
+	return tokens
+}
+
 func (q *Query) parseGroupClause(tokens []token) ([]token, error) {
-	tokens = tokensConsumeOptional(tokens, "by")
+	tokens = consumeOptionalBy(tokens)
 	if len(tokens) < 1 {
 		return tokens, errors.New(invalidQuery + unexpectedEnd)
 	}
@@ -328,7 +339,7 @@ func (q *Query) parseGroupClause(tokens []token) ([]token, error) {
 // direction word, which is then named; such words used to be ignored, so
 // "order by x asc" silently sorted descending.
 func (q *Query) parseOrderClause(tokens []token, reverse bool) ([]token, error) {
-	tokens = tokensConsumeOptional(tokens, "by")
+	tokens = consumeOptionalBy(tokens)
 	if len(tokens) < 1 {
 		return tokens, errors.New(invalidQuery + unexpectedEnd)
 	}
