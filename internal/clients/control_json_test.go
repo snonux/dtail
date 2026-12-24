@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -446,6 +448,7 @@ func TestControlSessionWarnsInItsReadyEvent(t *testing.T) {
 		"dmap":  {newMap, []string{unknownVariableWarning}},
 		"dtail": {newTail, []string{unknownVariableWarning, invertSetAsideNote}},
 	} {
+		const startWarning = "a warning of the setup"
 		for _, control := range []string{"", config.ControlJSON} {
 			t.Run(name+"/control="+control, func(t *testing.T) {
 				var c *MaprClient
@@ -457,7 +460,11 @@ func TestControlSessionWarnsInItsReadyEvent(t *testing.T) {
 						t.Fatal(err)
 					}
 				})
+				c.StartWarnings = []string{startWarning}
 				ready, _ := json.Marshal(c.controlReadyEvent())
+				if !strings.Contains(string(ready), startWarning) {
+					t.Errorf("ready event %s lacks the start warning", ready)
+				}
 				with, without := stderr, string(ready)
 				if control == config.ControlJSON {
 					with, without = without, with
@@ -489,6 +496,43 @@ func TestControlQueryWritesNoProgressLines(t *testing.T) {
 	}
 	if run.Read == nil || run.Read.Bytes != int64(len("name\nbeta\n")) || run.Read.Files != 1 {
 		t.Errorf("read totals = %+v, want the whole file", run.Read)
+	}
+}
+
+// TestControlQueryEndsItsStatistics checks that the statistics of a query
+// request end with its run, not with the session: no progress is reported once
+// the request was answered, and no goroutine stays behind for each request.
+func TestControlQueryEndsItsStatistics(t *testing.T) {
+	args := config.Args{Mode: omode.MapClient, Control: config.ControlJSON, InteractiveQuery: true,
+		What: controlTestInput(t), Serverless: true, ConnectionsPerCPU: 1}
+	c, err := NewQueryBuilderClient(args, clientTestRuntimeConfig(), LoggerDependencies{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The context of the session, which goes on after the request.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var late atomic.Int32
+	const runs = 5
+	before := runtime.NumGoroutine()
+	for range runs {
+		var answered atomic.Bool
+		if _, err := c.runQuery(ctx, args.What, "select name logformat csv", func(progressReport) {
+			if answered.Load() {
+				late.Add(1)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		answered.Store(true)
+	}
+	// Past the next progress tick of every run.
+	time.Sleep(progressTick + 300*time.Millisecond)
+	if got := late.Load(); got != 0 {
+		t.Errorf("%d progress reports after the answers", got)
+	}
+	if left := runtime.NumGoroutine() - before; left >= runs {
+		t.Errorf("%d goroutines left by %d requests", left, runs)
 	}
 }
 

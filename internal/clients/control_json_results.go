@@ -143,10 +143,12 @@ func (c *MaprClient) emitControlResult(result controlResult) {
 // runQuery runs query over files as dmap --query does, on connections of
 // its own next to the held sessions, and returns its final result, exit
 // status and warnings (clientProfile.runQuery). A final result that could
-// not be written to the query's outfile is an error, although the exit
-// status of dmap --query stays 0 then: the request did not do what it asked
-// for. The run ends with ctx. Only such a run, a plain command stream the server ends with its close
-// handshake, tells that a result is complete (see QueryBuilderClient).
+// not be written to the query's outfile is an error: the request did not do
+// what it asked for. The run ends with ctx, the session's, and what it started
+// (the statistics loop, which reports the progress) ends with the run, so no
+// progress is reported once runQuery returned. Only such a run, a plain
+// command stream the server ends with its close handshake, tells that a
+// result is complete (see QueryBuilderClient).
 func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	progress func(progressReport)) (controlQueryRun, error) {
 
@@ -156,15 +158,28 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	}
 	var mu sync.Mutex
 	var run controlQueryRun
+	ended := false
 	runner.resultSink = func(result controlResult) {
 		mu.Lock()
 		defer mu.Unlock()
 		run.controlResult = result
 	}
-	runner.stats.progressSink = progress
-	status := runner.Start(ctx, nil)
+	if progress != nil {
+		runner.stats.progressSink = func(report progressReport) {
+			mu.Lock()
+			defer mu.Unlock()
+			if !ended {
+				progress(report)
+			}
+		}
+	}
+	runCtx, endRun := context.WithCancel(ctx)
+	defer endRun()
+	status := runner.Start(runCtx, nil)
 	mu.Lock()
 	defer mu.Unlock()
+	// The statistics loop may be in a tick while endRun stops it.
+	ended = true
 	if run.Error != "" {
 		return controlQueryRun{}, errors.New(run.Error)
 	}

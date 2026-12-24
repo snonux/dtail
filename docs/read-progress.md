@@ -41,7 +41,7 @@ PROGRESS|bar=[####################]|progress%=100.0|progress=4.00GiB/4.00GiB|rat
 
 A `PROGRESS` line is written every second in which the progress changed. The fields are in a fixed order, with the bar first. When all sessions have ended, the client writes one final line, unless the last line already showed the final numbers.
 
-Interactive sessions (`--interactive-query`, an interactive `dtail`, the `dmap` query builder) write no `PROGRESS` lines; their `STATS` lines still carry the progress. With [`--control json`](./agent-control.md) the progress of a query comes as JSON `progress` events instead.
+Interactive sessions (`--interactive-query`, an interactive `dtail`, the `dmap` query builder) write no `PROGRESS` lines; their `STATS` lines still carry the progress. With [`--control json`](./agent-control.md) no `PROGRESS` lines are written either. A `query` request of a `dmap` started without `--query` reports its progress as JSON `progress` events.
 
 ## The fields
 
