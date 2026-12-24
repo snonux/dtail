@@ -329,6 +329,86 @@ func TestTimeRangePassesHeader(t *testing.T) {
 	}
 }
 
+// TestTimeRangePassesHeaderAfterBlankLines checks that blank lines in front of
+// a header do not count as the header, neither when the whole file is filtered
+// (small and compressed files) nor when only a part of it is searched for.
+func TestTimeRangePassesHeaderAfterBlankLines(t *testing.T) {
+	t.Parallel()
+	const header = "time,level,text\n"
+	for name, tc := range map[string]struct {
+		prefix, header string
+		count          int
+		// maxLineLength of 0 is the default.
+		maxLineLength int
+		wantPart      bool
+	}{
+		"small":           {prefix: "\n", header: header, count: 50},
+		"small crlf":      {prefix: "\r\n\n", header: "time,level,text\r\n", count: 50},
+		"large":           {prefix: "\n", header: header, count: 20000, wantPart: true},
+		"large crlf":      {prefix: "\r\n\n\r\n", header: "time,level,text\r\n", count: 20000, wantPart: true},
+		"large many":      {prefix: strings.Repeat("\n", 20000), header: header, count: 20000, maxLineLength: 10000},
+		"large long name": {prefix: "\n", header: strings.Repeat("n", 15000) + "\n", count: 20000, maxLineLength: 10000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			lines := randomLog(rand.New(rand.NewSource(1)), tc.count, 0)
+			text := tc.prefix + tc.header + joinLines(lines)
+			plain := writeProcessorTestFile(t, text)
+			compressed := plain + ".gz"
+			writeGzip(t, compressed, text)
+			for _, path := range []string{plain, compressed} {
+				for _, spec := range []string{"12:30", "2026-12-23..2026-12-24", "06:00"} {
+					processor, counter := &headerProcessor{}, &rangeCounter{}
+					options := timeReadOptions{progress: counter, maxLineLength: tc.maxLineLength}
+					if err := readWindow(path, timeWindow(t, spec), options, processor); err != nil {
+						t.Fatal(err)
+					}
+					want := tc.prefix + tc.header + inWindow(lines, timeWindow(t, spec))
+					if got := strings.Join(processor.lines, ""); got != want {
+						t.Errorf("%s in %s: got %d bytes starting with %.30q, want %d starting with %.30q",
+							spec, filepath.Base(path), len(got), got, len(want), want)
+					}
+					if searched := counter.part != (ByteRange{}); searched != (tc.wantPart && path == plain) {
+						t.Errorf("%s in %s: searched a part: %v", spec, filepath.Base(path), searched)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestTimeRangeHeaderIsOnlyFirstNonBlankLine checks what must not be passed on
+// as a header.
+func TestTimeRangeHeaderIsOnlyFirstNonBlankLine(t *testing.T) {
+	t.Parallel()
+	const late, hit = "2026-12-23 13:00:00,late\n", "2026-12-23 12:30:00,hit\n"
+	for name, tc := range map[string]struct{ text, want string }{
+		"second line without time": {"\ntime,text\nuntimed\n" + hit + late, "\ntime,text\n" + hit},
+		"blank line after header":  {"\ntime,text\n\n" + hit + late, "\ntime,text\n" + hit},
+		"line of spaces":           {"  \ntime,text\n" + hit + late, "  \n" + hit},
+		"line of a CR":             {"\r\r\ntime,text\n" + hit + late, "\r\r\n" + hit},
+		"timed first line":         {"\n" + late + late + hit, "\n" + late + hit},
+	} {
+		processor := &headerProcessor{}
+		if err := readWindow(writeProcessorTestFile(t, tc.text), timeWindow(t, "12:30"), timeReadOptions{}, processor); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(processor.lines, ""); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+
+	// Without a header reader, leading lines without a time are left out.
+	processor := &captureProcessor{}
+	path := writeProcessorTestFile(t, "\ntime,text\n"+hit+late)
+	if err := readWindow(path, timeWindow(t, "12:30"), timeReadOptions{}, processor); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(processor.lines, ""); got != hit {
+		t.Errorf("without header: got %q, want %q", got, hit)
+	}
+}
+
 func TestTimeRangeOptionConflicts(t *testing.T) {
 	t.Parallel()
 	selection := &TimeSelection{}

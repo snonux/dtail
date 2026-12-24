@@ -167,3 +167,53 @@ func runTimeRangeTests(t *testing.T, logger *TestLogger, files timeRangeFiles, s
 		}
 	}
 }
+
+// TestTimeRangeCSVLeadingBlankLines checks that a time range of all rows gives
+// the result of the unfiltered csv file when blank lines precede its header,
+// for a file that is read whole and one that is searched.
+func TestTimeRangeCSVLeadingBlankLines(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	cleanupTmpFiles(t)
+	testLogger := NewTestLogger("TestTimeRangeCSVLeadingBlankLines")
+	defer writeLogFileIgnoringError(testLogger)
+
+	start := time.Date(2026, 2, 1, 10, 0, 0, 0, time.UTC)
+	for name, rows := range map[string]int{"small": 2, "large": 10000} {
+		for ending, newline := range map[string]string{"lf": "\n", "crlf": "\r\n"} {
+			t.Run(name+" "+ending, func(t *testing.T) {
+				var text strings.Builder
+				text.WriteString(newline + newline + "time,name" + newline)
+				for row := range rows {
+					at := start.Add(time.Duration(row) * time.Second).Format(time.DateTime)
+					text.WriteString(at + "," + []string{"bob", "alice"}[row%2] + newline)
+				}
+				file := filepath.Join(t.TempDir(), "input.csv")
+				if err := os.WriteFile(file, []byte(text.String()), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				run := func(extra ...string) string {
+					testCtx, cancel := createTestContextWithTimeout(t)
+					defer cancel()
+					csvFile := filepath.Join(t.TempDir(), "result.csv")
+					args := append([]string{"--cfg", "none", "--plain", "--files", file, "--query",
+						"select name,count(*) order by name logformat csv outfile " + strconv.Quote(csvFile)}, extra...)
+					status, err := runCommand(WithTestLogger(testCtx, testLogger), t,
+						filepath.Join(t.TempDir(), "stdout"), "../dmap", args...)
+					if status != 0 {
+						t.Fatalf("dmap %q: status %d (%v)", args, status, err)
+					}
+					return readTestFile(t, csvFile)
+				}
+				unfiltered, filtered := run(), run("--time", "2026-02-01")
+				for _, name := range []string{"alice", "bob"} {
+					if want := fmt.Sprintf("%s,%d\n", name, rows/2); !strings.Contains(unfiltered, want) {
+						t.Errorf("unfiltered result %q does not contain %q", unfiltered, want)
+					}
+				}
+				if filtered != unfiltered {
+					t.Errorf("result with --time %q, without %q", filtered, unfiltered)
+				}
+			})
+		}
+	}
+}

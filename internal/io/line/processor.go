@@ -53,7 +53,9 @@ type TerminatorPreserver interface {
 
 // HeaderReader is an optional extension of Processor for processors that need
 // the first line of a source to understand the others, such as the header of a
-// csv file. A read of only a part of the source passes that line on as well.
+// csv file. Blank lines in front of it do not count. A read of only a part of
+// the source passes that line on as well, after any such blank lines, which the
+// processor has to skip.
 type HeaderReader interface {
 	ReadsHeader() bool
 }
