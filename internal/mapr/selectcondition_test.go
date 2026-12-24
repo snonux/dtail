@@ -1,6 +1,7 @@
 package mapr
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,5 +81,50 @@ func TestParseQueryAcceptsDistinctSelect(t *testing.T) {
 			}
 			seen[sc.FieldStorage] = true
 		}
+	}
+}
+
+// TestParseQueryRejectsAggregationWithoutField checks that every aggregation
+// needs a field, also in quotes. The empty field name used to be accepted: no
+// line has such a field, so count() reported 0 and sum() no row at all.
+// AnalyzePartial must mark the aggregation as rejected, too.
+func TestParseQueryRejectsAggregationWithoutField(t *testing.T) {
+	items := []string{`"count()"`}
+	for _, name := range AggregationNames() {
+		items = append(items, name+"()")
+	}
+	for _, item := range items {
+		query := "select " + item + ",count(*) from STATS group by *"
+		q, err := NewQuery(query, logging.NopLogger{})
+		want := invalidQuery + "missing field name in 'select' aggregation: " + strings.Trim(item, `"`)
+		if err == nil {
+			t.Errorf("NewQuery(%q) = %v, want an error", query, q)
+		} else if !strings.Contains(err.Error(), want) {
+			t.Errorf("NewQuery(%q) error = %q, want it to contain %q", query, err, want)
+		}
+		if tok := AnalyzePartial(query).Tokens[1]; tok.Kind != TokenUnknown || tok.Text != item {
+			t.Errorf("AnalyzePartial(%q): token %v, want %q to be unknown", query, tok, item)
+		}
+	}
+	if _, err := NewQuery("select median() from STATS", logging.NopLogger{}); err == nil ||
+		!strings.Contains(err.Error(), "Unknown aggregation in 'select' clause: median") {
+		t.Errorf("select median(): error = %v, want the unknown aggregation", err)
+	}
+}
+
+// TestParseQueryAcceptsStarAndEscapedAggregationNames checks that count(*) and
+// a field whose escaped name looks like an aggregation without a field stay
+// valid.
+func TestParseQueryAcceptsStarAndEscapedAggregationNames(t *testing.T) {
+	q, err := NewQuery("select count(*),`count()` from STATS group by * order by `count()`", logging.NopLogger{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []selectCondition{
+		{Field: "*", FieldStorage: "count(*)", Operation: Count},
+		{Field: "count()", FieldStorage: "count()", Operation: Last},
+	}
+	if !slices.Equal(q.Select, want) {
+		t.Errorf("select fields = %v, want %v", q.Select, want)
 	}
 }

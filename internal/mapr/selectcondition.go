@@ -113,7 +113,8 @@ func duplicateSelectError(first, dup selectCondition) error {
 }
 
 // parseSelectCondition parses one select field: a plain field (aggregated
-// with last), or an aggregation of a field such as sum(foo).
+// with last), or an aggregation of a field such as sum(foo). An aggregation
+// needs a field name: count() is rejected, count(*) counts every line.
 func parseSelectCondition(token token) (selectCondition, error) {
 	var sc selectCondition
 	if token.str == "" {
@@ -148,8 +149,15 @@ func parseSelectCondition(token token) (selectCondition, error) {
 	sc.FieldStorage = token.str // e.g. 'sum(foo)'
 
 	var err error
-	sc.Operation, err = parseAggregateOperation(agg)
-	return sc, err
+	if sc.Operation, err = parseAggregateOperation(agg); err != nil {
+		return sc, err
+	}
+	// No line has a field without a name: count() would always report 0.
+	if sc.Field == "" {
+		return sc, errors.New(invalidQuery + "missing field name in 'select' " +
+			"aggregation: " + token.str + ", expected " + agg + "(FIELD)")
+	}
+	return sc, nil
 }
 
 // parseAggregateOperation maps the name of a select aggregation to its
