@@ -32,7 +32,7 @@ logformat NAME
 - **`$variables`** are set by DTail: everywhere `$hostname`/`$server`, `$line`, `$empty`, `$timezone`, `$timeoffset`; with the `default` format also `$time`, `$date`, `$hour`, `$minute`, `$second`, `$severity`/`$loglevel`, `$caller`, `$pid`, `$goroutines`, `$cgocalls`, `$cpus`, `$loadavg`, `$uptime`. See [log-formats.md](log-formats.md).
 - `*` as in `count(*)` groups everything into one row.
 - A field named like a keyword, aggregation or number is written in backticks: `` select `from`,`count($foo)` ``. A quoted or backticked keyword starts no clause.
-- A bare number in a string comparison is a literal (`where status eq 500`); quoted text is a string; other barewords are fields. In `select`/`group by` a quoted word is a field name.
+- A bare number in a string comparison is a literal (`where status eq 500`); quoted text is a string, backticks inside it included; other barewords are fields. In `select`/`group by` a quoted word is a field name.
 - A condition on a field the line lacks, or a numeric comparison on a non-number (`NaN` and `Inf` included), is false, even for `ne`, `ncontains` and `!=`.
 
 ## Tables
@@ -50,7 +50,7 @@ logformat NAME
 - `order`/`rorder` take one field that must also be selected; `order by x asc` is rejected (use `rorder`).
 - Each select item at most once (`count(x),count(x)` rejected); different aggregations of one field are fine.
 - One value per `from`, `order`, `interval`, `limit`, `logformat`, `outfile`; an extra word is an error (`unexpected word "gro" after the value of the 'limit' clause`).
-- An empty `set` or `group by`, a `where` without a condition in front of another clause, and a trailing `and` are rejected. With several `order`/`rorder` clauses the last one decides.
+- An empty `set` or `group by`, a `where` without a condition in front of another clause, a trailing `and` and a string without its closing double quote are rejected. With several `where` clauses all conditions must hold; with several `order`/`rorder` clauses the last one decides.
 - `select`/`group by` items may be separated by blanks; a bare `by` there is rejected (typo guard).
 - `limit` >= 0; `interval` needs a number.
 - `NaN`/`Inf` and non-numbers are skipped by numeric aggregations (logged as aggregation errors).

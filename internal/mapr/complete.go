@@ -163,7 +163,8 @@ type Partial struct {
 // end of query, for completion and highlighting. It splits the query into
 // tokens with the parser's tokenizer rules (scanQuery mirrors tokenize: a
 // double quote has no escape, commas are blanks, backticks are stripped only
-// around a whole token, keywords are case insensitive barewords) and follows
+// around a whole token and stay in the string literals of where and set,
+// keywords are case insensitive barewords) and follows
 // the clauses with the parser's per-clause rules (Query.parseTokens), as far
 // as a prefix allows. It never fails: a token the parser rejects on its own
 // (an unknown aggregation, operator or function, a malformed select item or
@@ -172,11 +173,12 @@ type Partial struct {
 // TokenUnknown, so a token of another kind is
 // one the parser accepts at its place. Rules that span tokens or clauses are
 // not checked: a missing select clause, a where or set condition cut short,
-// or an order item that is not selected. An aggregation or a set function
-// still being typed (count(fo, md5sum(fo) is rejected by the parser too, and
-// so is TokenUnknown until it is closed. A word the cursor is still in (a
-// bareword or an open quote at the very end) is the Word; the expectation is
-// that of its position, not of what follows it.
+// a string whose closing quote is not typed yet (NewQuery rejects it), or an
+// order item that is not selected. An aggregation or a set function still
+// being typed (count(fo, md5sum(fo) is rejected by the parser too, and so is
+// TokenUnknown until it is closed. A word the cursor is still in (a bareword
+// or an open quote at the very end) is the Word; the expectation is that of
+// its position, not of what follows it.
 func AnalyzePartial(query string) Partial {
 	return analyze(query, true)
 }
@@ -306,8 +308,9 @@ const quotedWordExpect = ExpectValue | ExpectOutfilePath | ExpectTable |
 // value, so nothing is expected there); a quoted $variable to set is
 // rejected. The
 // parser would take some others quoted (a where operator, the = of set, an
-// aggregation such as select "count(x)", by, and, append), but nobody
-// quotes them, so they are not expected there either.
+// aggregation such as select "count(x)"), but nobody quotes them, so they
+// are not expected there either. A quoted by, and or append is a name, a
+// string or a path, not that word.
 func quotedExpect(clause string) Expect {
 	if clause == "select" || clause == "group" {
 		return quotedWordExpect | ExpectField

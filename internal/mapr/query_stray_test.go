@@ -149,9 +149,8 @@ var strayWordPattern = regexp.MustCompile(`unexpected word ("(?:[^"\\]|\\.)*")`)
 // checkStrayWordAgreement checks that AnalyzeQuery (AnalyzePartial on the
 // whole query) agrees with NewQuery on stray words: a query the parser
 // accepts has no unknown token, and the word an "unexpected word" error
-// names is an unknown token (a quoted word with its quotes, also an
-// unterminated one, a backticked one with its backticks). FuzzNewQuery
-// checks both halves too.
+// names is an unknown token (a quoted word with its quotes, a backticked one
+// with its backticks). FuzzNewQuery checks both halves too.
 func checkStrayWordAgreement(t *testing.T, query string) {
 	t.Helper()
 	_, err := NewQuery(query, logging.NopLogger{})
@@ -176,8 +175,7 @@ func checkStrayWordAgreement(t *testing.T, query string) {
 		t.Fatalf("NewQuery(%q): unquote %s: %v", query, m[1], uerr)
 	}
 	if !slices.ContainsFunc(unknown, func(text string) bool {
-		return text == word || text == `"`+word+`"` || text == `"`+word ||
-			text == "`"+word+"`"
+		return text == word || text == `"`+word+`"` || text == "`"+word+"`"
 	}) {
 		t.Errorf("NewQuery(%q) rejects %q, AnalyzeQuery marks only %q unknown",
 			query, word, unknown)

@@ -91,7 +91,7 @@ func listedGroups(result completion) []listedGroup {
 		}
 		group := &groups[i]
 		for _, c := range g.candidates {
-			if name := bareCandidateName(c); !slices.Contains(group.names, name) {
+			if name := bareCandidateName(c, g.kind); !slices.Contains(group.names, name) {
 				group.names = append(group.names, name)
 				group.kinds = append(group.kinds, nameKind(g.kind, name))
 			}
@@ -211,21 +211,22 @@ func moreMarker(row []string, n, width int) string {
 	return moreText(n, width)
 }
 
-// bareCandidateName returns the name a query candidate is listed as,
+// bareCandidateName returns the name a query candidate of kind is listed as,
 // without what Tab inserts around it: the trailing blank; the double
 // quotes of a value or quoted name, written or only closing (inside an
 // open quote), and the backticks inside them that only protect the quoted
-// word from the parser ("`by`" lists as by); the closing backtick of a
+// word from the parser ("`by`" lists as by), but not those of a value, which
+// are part of it; the closing backtick of a
 // word typed inside an open one; an opening parenthesis after an
 // aggregation or function (count) or a closing one after a field inside a
 // call (field), unless the name holds the opening one (count(x) of order
 // by). A name in backticks (a field named like a keyword, `from`) keeps
 // them, as it must be written so.
-func bareCandidateName(candidate string) string {
+func bareCandidateName(candidate string, kind candidateKind) string {
 	name := strings.TrimRight(candidate, " ")
 	if inner, ok := strings.CutSuffix(name, `"`); ok {
 		inner = strings.TrimPrefix(inner, `"`)
-		if isBacktickWrapped(inner) {
+		if kind != candidateValue && isBacktickWrapped(inner) {
 			inner = inner[1 : len(inner)-1]
 		}
 		return inner

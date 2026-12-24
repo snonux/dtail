@@ -30,7 +30,9 @@ func Keywords() []string {
 
 // tokenize parses a query string into tokens. scanQuery (complete_scan.go)
 // splits the same way and records offsets for AnalyzePartial; a change of
-// the rules here must be made there too, which its tests enforce.
+// the rules here must be made there too, which its tests enforce. A string
+// without its closing quote is a token up to the end of the query; NewQuery
+// rejects such a query before (rejectUnterminatedString).
 func tokenize(queryStr string) []token {
 	var tokens []token
 	for i, part := range strings.Split(queryStr, "\"") {
@@ -56,13 +58,27 @@ func tokenize(queryStr string) []token {
 	return tokens
 }
 
+// tokensConsume returns the tokens of a clause up to the next clause keyword,
+// and the remaining ones from that keyword on. It is for the clauses whose
+// words are names, quoted or not (select, from, group, ...): backticks are
+// stripped inside double quotes too, so "`f (y)`" is the field f (y).
 func tokensConsume(tokens []token) ([]token, []token) {
+	return tokensConsumeWith(tokens, stripBackticks)
+}
+
+// tokensConsumeOperands is tokensConsume for where and set, where a quoted
+// token is a string literal and keeps its backticks (stripOperandBackticks).
+func tokensConsumeOperands(tokens []token) ([]token, []token) {
+	return tokensConsumeWith(tokens, stripOperandBackticks)
+}
+
+func tokensConsumeWith(tokens []token, strip func(token) token) ([]token, []token) {
 	var consumed []token
 	for i, current := range tokens {
 		if current.isKeyword() {
 			return tokens[i:], consumed
 		}
-		consumed = append(consumed, stripBackticks(current))
+		consumed = append(consumed, strip(current))
 	}
 	return nil, consumed
 }
@@ -78,6 +94,18 @@ func stripBackticks(t token) token {
 		return token{str: t.str[1 : length-1], isBareword: t.isBareword, quotesStripped: true}
 	}
 	return t
+}
+
+// stripOperandBackticks is stripBackticks for the tokens of a where or set
+// clause: only a bareword can be an escaped field name there. A quoted token
+// is a string literal, whose backticks are part of the value; stripping them
+// made "`alpha`" match alpha instead. The parser (tokensConsumeOperands) and
+// AnalyzePartial share this rule.
+func stripOperandBackticks(t token) token {
+	if !t.isBareword {
+		return t
+	}
+	return stripBackticks(t)
 }
 
 func tokensConsumeOptional(tokens []token, optional string) []token {

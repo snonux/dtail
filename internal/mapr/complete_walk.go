@@ -13,7 +13,8 @@ import (
 // pieces with their kinds (spans), and at any point it can tell what may
 // follow (expect). Like the parser, a clause keyword starts a new clause
 // whatever came before, and a later clause of a kind replaces an earlier
-// one.
+// one, except that the conditions of all where clauses hold (the walker
+// keeps none of them, only the state within the current clause).
 type partialWalker struct {
 	spans  []PartialToken
 	clause string
@@ -69,9 +70,9 @@ func (w *partialWalker) step(st scannedToken) {
 	case "interval", "limit":
 		w.stepSingle(st, w.n == 0 && isClauseNumber(w.clause, t.str), TokenNumber)
 	case "where":
-		w.stepWhere(st, t)
+		w.stepWhere(st, stripOperandBackticks(st.token))
 	case "set":
-		w.stepSet(st, t)
+		w.stepSet(st, stripOperandBackticks(st.token))
 	case "group", "order", "rorder", "outfile":
 		w.stepLeadClause(st, t)
 	default:
@@ -199,12 +200,12 @@ func (w *partialWalker) addSelectItem(st scannedToken, t token) {
 }
 
 // stepLeadClause steps the clauses with an optional lead word: group and
-// (r)order (by, matched on the raw token before backticks are stripped and
-// ignoring case, as tokensConsumeOptional does) and outfile (the bare lower
+// (r)order (the bare word by in any case, as consumeOptionalBy: a quoted or
+// escaped by is the field) and outfile (the bare lower
 // case word append, isAppendWord, as parseOutfileClause: a quoted or
 // escaped append is the path).
 func (w *partialWalker) stepLeadClause(st scannedToken, t token) {
-	isLead := strings.EqualFold(st.str, "by")
+	isLead := isBareWord(t, "by")
 	if w.clause == "outfile" {
 		isLead = isAppendWord(t)
 	}

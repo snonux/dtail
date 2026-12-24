@@ -75,6 +75,9 @@ func NewQuery(queryStr string, logger logging.Logger) (*Query, error) {
 	if queryStr == "" {
 		return nil, ErrEmptyQuery
 	}
+	if err := rejectUnterminatedString(queryStr); err != nil {
+		return nil, err
+	}
 	tokens := tokenize(queryStr)
 	q := Query{
 		RawQuery: queryStr,
@@ -98,6 +101,20 @@ func NewQuery(queryStr string, logger logging.Logger) (*Query, error) {
 	}
 
 	return &q, nil
+}
+
+// rejectUnterminatedString rejects a query whose last double quote opens a
+// string that is never closed (a double quote has no escape, so their number
+// is odd then). tokenize ends such a string at the end of the query, so an
+// unfinished query, or one with a clause swallowed by the string, used to run
+// as if it was complete. Only running a query needs the closing quote:
+// AnalyzePartial reads queries still being typed and accepts an open string.
+func rejectUnterminatedString(queryStr string) error {
+	if strings.Count(queryStr, "\"")%2 == 0 {
+		return nil
+	}
+	return fmt.Errorf("%sunterminated string %q, its closing double quote is missing",
+		invalidQuery, queryStr[strings.LastIndexByte(queryStr, '"')+1:])
 }
 
 // HasOutfile returns true if query result will be written to a CSV output file.
@@ -269,20 +286,25 @@ func SelectableTable(name string) bool {
 	return TableName(name) == name
 }
 
+// parseWhereClause parses the conditions of a where clause and adds them to
+// those of the where clauses before it: a line must satisfy every condition
+// of the query, as if the clauses were joined with and. A later clause used
+// to replace the earlier ones, which silently let lines they exclude pass.
 func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
-	remaining, found := tokensConsume(tokens)
+	remaining, found := tokensConsumeOperands(tokens)
 	// A where at the very end of the query has always been accepted as no
-	// condition. In front of another clause its condition is missing.
+	// condition; it leaves those of earlier where clauses in place. In front
+	// of another clause its condition is missing.
 	if len(found) == 0 && len(remaining) > 0 {
 		return remaining, errors.New(invalidQuery + "expected condition after 'where'")
 	}
-	var err error
-	q.Where, err = makeWhereConditions(found)
+	conditions, err := makeWhereConditions(found)
+	q.Where = append(q.Where, conditions...)
 	return remaining, err
 }
 
 func (q *Query) parseSetClause(tokens []token) ([]token, error) {
-	remaining, found := tokensConsume(tokens)
+	remaining, found := tokensConsumeOperands(tokens)
 	if len(found) == 0 {
 		return remaining, errors.New(invalidQuery + "expected condition after 'set'")
 	}
@@ -291,8 +313,19 @@ func (q *Query) parseSetClause(tokens []token) ([]token, error) {
 	return remaining, err
 }
 
+// consumeOptionalBy drops the optional by at the start of a group, order or
+// rorder clause. Only the bare word is it: a quoted "by" is a field, as an
+// escaped `by` is, and used to be dropped as well, so that group "by" had no
+// field left. AnalyzePartial uses the same rule (isBareWord).
+func consumeOptionalBy(tokens []token) []token {
+	if len(tokens) > 0 && isBareWord(tokens[0], "by") {
+		return tokens[1:]
+	}
+	return tokens
+}
+
 func (q *Query) parseGroupClause(tokens []token) ([]token, error) {
-	tokens = tokensConsumeOptional(tokens, "by")
+	tokens = consumeOptionalBy(tokens)
 	if len(tokens) < 1 {
 		return tokens, errors.New(invalidQuery + unexpectedEnd)
 	}
@@ -323,7 +356,7 @@ func (q *Query) parseGroupClause(tokens []token) ([]token, error) {
 // direction word, which is then named; such words used to be ignored, so
 // "order by x asc" silently sorted descending.
 func (q *Query) parseOrderClause(tokens []token, reverse bool) ([]token, error) {
-	tokens = tokensConsumeOptional(tokens, "by")
+	tokens = consumeOptionalBy(tokens)
 	if len(tokens) < 1 {
 		return tokens, errors.New(invalidQuery + unexpectedEnd)
 	}

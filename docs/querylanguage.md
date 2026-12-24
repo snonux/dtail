@@ -141,8 +141,8 @@ A condition on a field the line does not have is false, also with the negating o
 Barewords are the `key=value` fields of a line (`service`, `bytes`). `$`-variables are set by DTail (`$hostname`, `$line`, ...) or by `set`. Which fields exist depends on the [log format](./logformats.md).
 
 * Outside quotes a comma is the same as a blank: `select a b` means `select a,b`.
-* In `select`, `group by`, `order by` and `from`, a quoted word is a field or table name and may contain blanks and commas (`select "foo bar"`).
-* In `where` and `set`, a quoted word is a string literal.
+* In `select`, `group by`, `order by` and `from`, a quoted word is a field or table name and may contain blanks and commas (`select "foo bar"`). A quoted `"by"` is the field `by`, not the optional word `by` (`group "by"` groups by that field).
+* In `where` and `set`, a quoted word is a string literal. Backticks inside the quotes are part of the string: ``where $line eq "`alpha`"`` matches the line `` `alpha` ``, not `alpha`.
 
 ### Escaping keywords
 
@@ -205,7 +205,9 @@ Each server sends its aggregates once per `interval`. The client reports about a
 * `order` and `rorder` take one field, which must also be in `select`. The direction word that matches the clause (`order ... desc`, `rorder ... asc`) changes nothing; the opposite one is rejected.
 * In `select` and `group by` every word is a field, so `select count(x) gro` selects a field named `gro`. Only a bare `by` is rejected there (`select count(x) gropu by x`), as it is almost certainly a typo.
 * `limit` must not be negative, and `interval` must be a non-negative number. An aggregation needs a field: `count()` is rejected, use `count(*)` to count every line. Nothing may follow its `)` (`count(foo)bar`).
+* A quoted string needs its closing double quote. A query that ends inside a string (`where name eq "alpha`) is rejected with `unterminated string "alpha"`; older releases ran it as if the quote was there.
 * A where or set condition with a missing part is rejected, and so are `set` and `group by` without a value, `where` without a condition in front of another clause, and an `and` with no condition after it. Only a `where` at the very end of the query is accepted as no condition.
+* When a query has several `where` clauses, a line must satisfy the conditions of all of them, as if they were joined with `and`. Older releases applied only the last one.
 * When a query has several `order by` and `rorder by` clauses, the last one decides the field and the direction.
 
 ### Each select field only once

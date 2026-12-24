@@ -12,9 +12,11 @@ import (
 // query, so that the query tokenizer and parser read the word as that name:
 // the tokenizer splits barewords at blanks and commas and has no escape for
 // a double quote; a bareword equal to a clause keyword starts a clause; the
-// first word of group, order and rorder is dropped when it is by; and the
+// first word of group, order and rorder is dropped when it is a bare by; and the
 // parser strips one pair of backticks around a whole token, quoted or not
-// (docs/querylanguage.md).
+// (docs/querylanguage.md). Only the string literals of where and set are
+// taken as they are; the values of a where condition are written by
+// quotedValueWord.
 
 // queryFieldWords returns names as they are written as a field of a query:
 // a name the query tokenizer would split or read as something else (a
@@ -97,13 +99,15 @@ func selectItemWord(item, quote string) (string, bool) {
 	return item, true
 }
 
-// quotedQueryWord writes name inside an open double quote and closes it. A
-// quoted token is no keyword, but the parser still strips a pair of
-// backticks around it and drops a first by of group or order, so a name
-// wrapped in backticks or equal to by gets another pair of backticks, as
-// does a field (fields) with a parenthesis, which a quoted select item
-// would otherwise be parsed as an aggregation of. A name with a double
-// quote can not be written.
+// quotedQueryWord writes name inside an open double quote and closes it, in
+// a clause where a quoted token is a name (not in where or set). A quoted
+// token is no keyword, but the parser still strips a pair of backticks
+// around it, so a name wrapped in backticks gets another pair, as does a
+// field (fields) with a parenthesis, which a quoted select item would
+// otherwise be parsed as an aggregation of. A name equal to by gets a pair
+// too: the parser reads "by" as the field, but older dservers, which parse
+// the query themselves, drop it as the optional by of group and order. A
+// name with a double quote can not be written.
 func quotedQueryWord(name string, fields bool) (string, bool) {
 	if name == "" || strings.Contains(name, `"`) {
 		return "", false
@@ -123,7 +127,8 @@ func isReservedQueryWord(name string) bool {
 }
 
 // isBacktickWrapped tells whether the parser would strip backticks from a
-// token name (mapr's stripBackticks).
+// token name (mapr's stripBackticks; a string literal of where or set keeps
+// them).
 func isBacktickWrapped(name string) bool {
 	return len(name) >= 2 && name[0] == '`' && name[len(name)-1] == '`'
 }
