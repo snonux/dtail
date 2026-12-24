@@ -36,13 +36,13 @@ What a session does depends on the client:
 {"id": 2, "ok": false, "error": "invalid query: ..."}
 ```
 
-`id` can be any JSON value and comes back unchanged. Requests are handled one after the other. A request with a field that no command knows is rejected, so a typo does not run something else. Lines without `ok` are events:
+`id` can be any JSON value and comes back unchanged. Requests are handled one after the other. A request with a field that no command knows is rejected, so a typo does not run something else, and so is a line with anything after its JSON object, such as an extra `}`. Lines without `ok` are events:
 
 | Event | When |
 | --- | --- |
-| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. |
+| `ready` | The first line: the session takes requests. It carries `protocol`, `mode`, `workload`, `files`, `servers` and the `commands` the session has. `warnings`, if present, holds what the client has to say about its command line, for example an unknown `$variable` in `--query`. |
 | `progress` | While a `dmap` `query` request runs, with the request's `id`: `bytes`, `total`, `percent`, `files`, `filesTotal`, `bytesPerSecond`, `eta` and more. |
-| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. |
+| `result` | A result of the query a `dtail` (or `dmap --query`) session runs: `columns`, `rows`, `rowsTotal`, `final`. If the last result of a query cannot be written to its `outfile`, `error` says why. |
 
 ## Commands
 
@@ -60,7 +60,7 @@ What a session does depends on the client:
 | `help` | | The commands and the interactive help text. |
 | `quit` | | Ends the session. The end of the input does the same. |
 
-A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `truncated` tell you when there are more. A query with an `outfile` clause writes the file and returns its path in `outfile` instead of rows.
+A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `truncated` tell you when there are more. A query with an `outfile` clause writes the file and returns its path in `outfile` instead of rows. If the file cannot be written, the `query` request fails (`"ok": false`) with the reason in `error`.
 
 ## Example
 
@@ -77,7 +77,7 @@ A result without a `limit` clause carries at most 200 rows; `rowsTotal` and `tru
  "read":{"bytes":1288490188,"total":1288490188,"files":4,"filesTotal":4,"reporting":2,"servers":2}}}
 ```
 
-Check `warnings` in the result before you treat it as complete: it names files that could not be read and servers whose session ended early.
+Check `warnings` in the result before you treat it as complete: it names `$variables` of the query that no log line fills, files that could not be read and servers whose session ended early.
 
 A one-shot request needs no FIFO:
 

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,8 +46,9 @@ func runControlLines(t *testing.T, args config.Args, requests ...string) (lines 
 
 // TestControlLoopAnswersEveryRequest checks the loop of the JSON control
 // channel: the ready event first, then exactly one response per request
-// with the request's id, also for a request that is rejected, and the end
-// of the session at quit, after which nothing is handled.
+// with the request's id, also for a request that is rejected (one with
+// anything after its JSON object is not run, whatever its command), and
+// the end of the session at quit, after which nothing is handled.
 func TestControlLoopAnswersEveryRequest(t *testing.T) {
 	lines, quit := runControlLines(t, config.Args{Mode: omode.MapClient, QueryBuilder: true},
 		`{"id":1,"cmd":"help"}`,
@@ -57,24 +60,34 @@ func TestControlLoopAnswersEveryRequest(t *testing.T) {
 		`{"id":6,"cmd":"tail"}`,
 		`{"id":7,"cmd":"reload"}`,
 		`{"id":8,"cmd":"fields","tabel":"STATS"}`,
+		`{"id":11,"cmd":"show"}]`,
+		`{"id":12,"cmd":"quit"}}`,
+		`{"id":13,"cmd":"quit"} {"id":14,"cmd":"quit"}`,
+		`{"id":15,"cmd":"quit"},`,
+		`{"id":16,"cmdd":"quit"}]`,
+		"{\"id\":17,\"cmd\":\"show\"} \t",
 		`{"id":9,"cmd":"quit"}`,
 		`{"id":10,"cmd":"show"}`)
 	if !quit {
 		t.Fatal("quit did not end the session")
 	}
-	if len(lines) != 10 {
-		t.Fatalf("%d lines, want the ready event and 9 responses: %v", len(lines), lines)
+	if len(lines) != 16 {
+		t.Fatalf("%d lines, want the ready event and 15 responses: %v", len(lines), lines)
 	}
 	ready := lines[0]
 	if ready["event"] != "ready" || ready["protocol"] != float64(controlProtocol) || ready["workload"] != "builder" ||
 		strings.Contains(toJSON(t, ready["commands"]), `"tail"`) {
 		t.Fatalf("ready event: %v", ready)
 	}
-	wantIDs := []any{float64(1), "two", float64(3), nil, float64(5), float64(6), float64(7), float64(8), float64(9)}
-	wantOK := []bool{true, true, false, false, false, false, false, false, true}
+	wantIDs := []any{float64(1), "two", float64(3), nil, float64(5), float64(6), float64(7), float64(8),
+		float64(11), float64(12), float64(13), float64(15), float64(16), float64(17), float64(9)}
+	wantOK := []bool{true, true, false, false, false, false, false, false,
+		false, false, false, false, false, true, true}
+	const trailing = "invalid request, expected one JSON object per line: unexpected data after the JSON object"
 	// A misspelt field is rejected, with the request's id, not ignored.
 	wantErrors := []string{"", "", `unknown command "nope"`, "invalid request", `no "cmd"`, `no "tail" command`,
-		`reload requires "args"`, `unknown field "tabel"`, ""}
+		`reload requires "args"`, `unknown field "tabel"`,
+		trailing, trailing, trailing, trailing, `unknown field "cmdd"`, "", ""}
 	for i, response := range lines[1:] {
 		reason, _ := response["error"].(string)
 		if response["id"] != wantIDs[i] || response["ok"] != wantOK[i] || !strings.Contains(reason, wantErrors[i]) ||
@@ -335,5 +348,211 @@ func TestSinkResults(t *testing.T) {
 	}
 	if printed := len(logger.tables()); printed != 0 {
 		t.Fatalf("%d tables printed next to the result sink", printed)
+	}
+}
+
+// captureStderr returns what run writes to os.Stderr, where the JSON control
+// channel goes by default: a plain-text line there breaks its reader.
+func captureStderr(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = file
+	defer func() {
+		os.Stderr = stderr
+		_ = file.Close()
+	}()
+	run()
+	written, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(written)
+}
+
+// controlTestInput writes a CSV file with the column name and the row beta
+// and returns its path.
+func controlTestInput(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input.csv")
+	if err := os.WriteFile(path, []byte("name\nbeta\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// runControlQuery runs query over a CSV file as a query request of a
+// serverless dmap session with args does, and returns its result and what
+// the run wrote to stderr.
+func runControlQuery(t *testing.T, args config.Args, query string) (run controlQueryRun, stderr string, err error) {
+	t.Helper()
+	args.Mode, args.Control, args.InteractiveQuery = omode.MapClient, config.ControlJSON, true
+	args.What, args.Serverless, args.ConnectionsPerCPU = controlTestInput(t), true, 1
+	c, newErr := NewQueryBuilderClient(args, clientTestRuntimeConfig(), LoggerDependencies{})
+	if newErr != nil {
+		t.Fatal(newErr)
+	}
+	stderr = captureStderr(t, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		run, err = c.runQuery(ctx, args.What, query, nil)
+	})
+	return run, stderr, err
+}
+
+const (
+	unknownVariableQuery   = "select $bad logformat csv"
+	unknownVariableWarning = "$bad is not a known variable"
+)
+
+// TestControlQueryWarnsInItsResult checks that the plan-time warning about a
+// query request's $variable is one of the warnings of its result, and that
+// the run writes nothing to stderr.
+func TestControlQueryWarnsInItsResult(t *testing.T) {
+	run, stderr, err := runControlQuery(t, config.Args{}, unknownVariableQuery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stderr != "" {
+		t.Errorf("plain text on the control channel: %q", stderr)
+	}
+	if len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], unknownVariableWarning) {
+		t.Errorf("warnings = %q, want the unknown variable", run.Warnings)
+	}
+	if run, _, err = runControlQuery(t, config.Args{}, "select name logformat csv"); err != nil || len(run.Warnings) != 0 {
+		t.Errorf("query without a problem: warnings %q, %v", run.Warnings, err)
+	}
+}
+
+// TestControlSessionWarnsInItsReadyEvent checks that the warnings about the
+// command line of a session started with a query are in its ready event with
+// a JSON control channel, and on stderr as before without one.
+func TestControlSessionWarnsInItsReadyEvent(t *testing.T) {
+	newTail := func(args config.Args) (*MaprClient, error) {
+		args.RegexInvert = true
+		return NewInteractiveTailClient(args, clientTestRuntimeConfig(), LoggerDependencies{})
+	}
+	newMap := func(args config.Args) (*MaprClient, error) {
+		args.Mode = omode.MapClient
+		return NewMaprClient(args, clientTestRuntimeConfig(), DefaultMode, LoggerDependencies{})
+	}
+	for name, test := range map[string]struct {
+		create func(config.Args) (*MaprClient, error)
+		want   []string
+	}{
+		"dmap":  {newMap, []string{unknownVariableWarning}},
+		"dtail": {newTail, []string{unknownVariableWarning, invertSetAsideNote}},
+	} {
+		for _, control := range []string{"", config.ControlJSON} {
+			t.Run(name+"/control="+control, func(t *testing.T) {
+				var c *MaprClient
+				stderr := captureStderr(t, func() {
+					var err error
+					c, err = test.create(config.Args{What: "input.csv", Serverless: true, ConnectionsPerCPU: 1,
+						InteractiveQuery: true, Control: control, QueryStr: unknownVariableQuery})
+					if err != nil {
+						t.Fatal(err)
+					}
+				})
+				ready, _ := json.Marshal(c.controlReadyEvent())
+				with, without := stderr, string(ready)
+				if control == config.ControlJSON {
+					with, without = without, with
+				}
+				for _, want := range test.want {
+					if !strings.Contains(with, want) || strings.Contains(without, want) {
+						t.Errorf("stderr %q, ready event %s: want %q in only one of them", stderr, ready, want)
+					}
+				}
+				if control == config.ControlJSON && stderr != "" {
+					t.Errorf("plain text on the control channel: %q", stderr)
+				}
+			})
+		}
+	}
+}
+
+// TestControlQueryWritesNoProgressLines checks that a query request of a
+// session started with --progress writes no PROGRESS lines to stderr, where
+// the control channel is, and still has the read totals in its result; its
+// progress goes to the progress events (stats.progressSink).
+func TestControlQueryWritesNoProgressLines(t *testing.T) {
+	run, stderr, err := runControlQuery(t, config.Args{Progress: true}, "select name logformat csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stderr != "" {
+		t.Errorf("plain text on the control channel: %q", stderr)
+	}
+	if run.Read == nil || run.Read.Bytes != int64(len("name\nbeta\n")) || run.Read.Files != 1 {
+		t.Errorf("read totals = %+v, want the whole file", run.Read)
+	}
+}
+
+// TestControlQueryFailsWithItsOutfile checks that a query request whose
+// result could not be written to its outfile is an error that names the
+// reason, not an empty result, and that one that was written returns the
+// path.
+func TestControlQueryFailsWithItsOutfile(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing", "report.csv")
+	for _, clause := range []string{"outfile ", "outfile append "} {
+		run, stderr, err := runControlQuery(t, config.Args{}, "select name logformat csv "+clause+missing)
+		if err == nil || !strings.Contains(err.Error(), "no such file or directory") || !strings.Contains(err.Error(), missing) {
+			t.Errorf("%s in a missing directory: result %+v, error %v", clause, run, err)
+		}
+		if stderr != "" {
+			t.Errorf("plain text on the control channel: %q", stderr)
+		}
+	}
+	report := filepath.Join(dir, "report.csv")
+	run, _, err := runControlQuery(t, config.Args{}, "select name logformat csv outfile "+report)
+	if err != nil || !run.Final || run.Outfile != report {
+		t.Fatalf("writable outfile: result %+v, error %v", run, err)
+	}
+	if written, err := os.ReadFile(report); err != nil || string(written) != "name\nbeta\n" {
+		t.Fatalf("outfile holds %q, %v", written, err)
+	}
+}
+
+// TestControlResultEventOfAFailedOutfile checks that a session that runs a
+// query emits a final result event with the error when the last result of
+// the query can not be written: at the end of the session, when :tail drops
+// the query and when a reload replaces an "outfile append" query. An
+// interim report that fails emits none: it is tried again.
+func TestControlResultEventOfAFailedOutfile(t *testing.T) {
+	outfile := filepath.Join(t.TempDir(), "missing", "result.csv")
+	for name, end := range map[string]func(*MaprClient){
+		"finish":  func(c *MaprClient) { _ = c.finish(nil, 0) },
+		"drop":    func(c *MaprClient) { c.dropQuery(2) },
+		"replace": func(c *MaprClient) { _ = c.commitSessionSpec(SessionSpec{Query: "select count(foo)"}, 2) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newOutfileTestClient(outfileTestQuery(t, outfile, true), DefaultMode)
+			c.mu = newBaseClientMu()
+			c.Args = config.Args{Mode: omode.TailClient}
+			mergeOutfileTestRow(t, c.session.Snapshot(), 7)
+			var out bytes.Buffer
+			c.control = &controlWriter{}
+			c.control.open(&out)
+			c.resultSink = c.emitControlResult
+
+			if err := c.reportResults(false); err == nil || out.Len() != 0 {
+				t.Fatalf("interim report: error %v, events %q", err, out.String())
+			}
+			end(c)
+			var event map[string]any
+			if err := json.Unmarshal(out.Bytes(), &event); err != nil {
+				t.Fatalf("events %q, want one: %v", out.String(), err)
+			}
+			reason, _ := event["error"].(string)
+			if event["event"] != "result" || event["final"] != true || event["outfile"] != nil ||
+				!strings.Contains(reason, "no such file or directory") {
+				t.Fatalf("event %v, want a final result with the error", event)
+			}
+		})
 	}
 }

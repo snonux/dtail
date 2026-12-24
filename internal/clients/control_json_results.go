@@ -3,9 +3,12 @@ package clients
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
+	"github.com/mimecast/dtail/internal/config"
 	"github.com/mimecast/dtail/internal/mapr"
 	maprclient "github.com/mimecast/dtail/internal/mapr/client"
 )
@@ -33,6 +36,10 @@ type controlResult struct {
 	// Outfile is the file the result was written to instead, for a query
 	// with an outfile clause; Columns and Rows are empty then.
 	Outfile string `json:"outfile,omitempty"`
+	// Error is why the final result could not be reported, e.g. an outfile
+	// that can not be written; there are no rows and no Outfile then. Only
+	// result events have it: a query request fails with it (runQuery).
+	Error string `json:"error,omitempty"`
 }
 
 // controlResultEvent is the result event of a session that runs a query.
@@ -48,8 +55,9 @@ type controlResultEvent struct {
 type controlQueryRun struct {
 	controlResult
 	Status int `json:"status"`
-	// Warnings are the reasons the result may be incomplete, per server: a
-	// file that could not be read, a failed command, a session cut short.
+	// Warnings are the reasons the result may not be what was asked for: a
+	// $variable of the query that no log line fills, and per server a file
+	// that could not be read, a failed command, a session cut short.
 	Warnings []string `json:"warnings,omitempty"`
 	// Read is how much of the files the servers read for the result (the
 	// read progress at the end of the run); nil when no server reported
@@ -115,6 +123,17 @@ func (c *MaprClient) sinkResults(snapshot maprclient.SessionSnapshot, final bool
 	return nil
 }
 
+// sinkFailure tells the result sink, if any, that the final result of query
+// was lost to err. The log alone would leave the reader of the control
+// channel with an answer that looks like an empty result.
+func (c *MaprClient) sinkFailure(query *mapr.Query, err error) {
+	if c.resultSink == nil {
+		return
+	}
+	c.resultSink(controlResult{Query: query.RawQuery, Columns: []string{}, Rows: [][]string{},
+		Final: true, Error: err.Error()})
+}
+
 // emitControlResult is the result sink of a session with a JSON control
 // channel: every result is a result event.
 func (c *MaprClient) emitControlResult(result controlResult) {
@@ -123,21 +142,15 @@ func (c *MaprClient) emitControlResult(result controlResult) {
 
 // runQuery runs query over files as dmap --query does, on connections of
 // its own next to the held sessions, and returns its final result, exit
-// status and warnings (clientProfile.runQuery). It ends with ctx. Only
-// such a run, a plain command stream the server ends with its close
+// status and warnings (clientProfile.runQuery). A final result that could
+// not be written to the query's outfile is an error, although the exit
+// status of dmap --query stays 0 then: the request did not do what it asked
+// for. The run ends with ctx. Only such a run, a plain command stream the server ends with its close
 // handshake, tells that a result is complete (see QueryBuilderClient).
 func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	progress func(progressReport)) (controlQueryRun, error) {
 
-	runArgs := c.runArgs
-	runArgs.What = files
-	runArgs.QueryStr = query
-	// A one-shot run without a control channel of its own, and without
-	// periodic connection statistics in the session's output.
-	runArgs.InteractiveQuery = false
-	runArgs.Control, runArgs.ControlIn, runArgs.ControlOut = "", "", ""
-	runArgs.Quiet = true
-	runner, err := c.newQueryRunner(runArgs)
+	runner, err := c.newQueryRunner(c.queryRunArgs(files, query))
 	if err != nil {
 		return controlQueryRun{}, fmt.Errorf("unable to run the query: %w", err)
 	}
@@ -152,6 +165,9 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	status := runner.Start(ctx, nil)
 	mu.Lock()
 	defer mu.Unlock()
+	if run.Error != "" {
+		return controlQueryRun{}, errors.New(run.Error)
+	}
 	run.Status = status
 	run.Warnings = runner.resultWarnings()
 	if totals := runner.progressTotals(); totals.Reporting > 0 {
@@ -165,11 +181,30 @@ func (c *QueryBuilderClient) runQuery(ctx context.Context, files, query string,
 	return run, nil
 }
 
-// resultWarnings returns, each as "<server>: <reason>", why the result of a
-// finished run may lack data: the reasons dmap warns about
+// queryRunArgs returns the arguments of the run of a query request (runQuery).
+func (c *QueryBuilderClient) queryRunArgs(files, query string) config.Args {
+	runArgs := c.runArgs
+	runArgs.What = files
+	runArgs.QueryStr = query
+	// A one-shot run without a control loop of its own, and without
+	// periodic connection statistics in the session's output. Control stays
+	// set: stderr may be the session's control channel, so the run must not
+	// write its plan warnings there (MaprClient.planWarnings).
+	runArgs.InteractiveQuery = false
+	runArgs.ControlIn, runArgs.ControlOut = "", ""
+	runArgs.Quiet = true
+	// No PROGRESS lines either, for the same reason: the progress of the
+	// run goes to progress, and its read totals into the result.
+	runArgs.Progress = false
+	return runArgs
+}
+
+// resultWarnings returns why the result of a finished run may not be what
+// was asked for: the warnings about its query (planWarnings) and, each as
+// "<server>: <reason>", the reasons dmap warns about
 // (incompleteResultReasons) and the files that could not be read.
 func (c *MaprClient) resultWarnings() []string {
-	warnings := c.incompleteResultReasons()
+	warnings := append(slices.Clone(c.planWarnings), c.incompleteResultReasons()...)
 	for _, session := range c.snapshotSessions() {
 		_, fileFailures := sessionOutcome(session.conn.Server(), session.conn.Handler())
 		warnings = append(warnings, fileFailures...)

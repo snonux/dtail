@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -64,9 +65,10 @@ type MaprClient struct {
 	// query's (see incompleteResultReasons).
 	queryMarks queryFailureMarks
 	// resultSink, if set, gets the results of a query without an outfile
-	// as data instead of the table being printed (sinkResults): the result
-	// events of a JSON control channel, or the result of its query
-	// request. Set before Start.
+	// as data instead of the table being printed (sinkResults), the path of
+	// an outfile written, and the error of a final result that could not be
+	// reported (sinkFailure): the result events of a JSON control channel,
+	// or the result of its query request. Set before Start.
 	resultSink func(controlResult)
 	// partialShown is set while the last table printed carries the note that
 	// it is not final (partialNote).
@@ -123,7 +125,8 @@ func NewInteractiveTailClient(args config.Args, cfg config.RuntimeConfig, logger
 func newMaprClient(args config.Args, cfg config.RuntimeConfig, maprClientMode MaprClientMode,
 	loggers LoggerDependencies, colorizer *brush.Brush, switchable bool) (*MaprClient, error) {
 	loggers = loggers.normalized()
-	query, saved, err := prepareMaprArgs(&args, loggers, switchable)
+	warnings := newPlanWarnings(args)
+	query, saved, err := prepareMaprArgs(&args, loggers, switchable, warnings.out)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +156,7 @@ func newMaprClient(args config.Args, cfg config.RuntimeConfig, maprClientMode Ma
 	}
 	c.baseClient = base
 	c.tailFilter = saved
+	c.planWarnings = warnings.lines()
 	if isJSONControl(args) {
 		// The results of the session's queries are result events of its
 		// control channel, not tables in its output.
@@ -185,9 +189,11 @@ func maprClientProfile(c *MaprClient, loggers LoggerDependencies, retry, switcha
 // prepareMaprArgs parses the query of args, nil for a switchable client
 // without one, and sets the query's line filter on args (applyQueryRegex).
 // For a switchable client with a query it returns the tail filter of args
-// (see tailFilter), cleared from args; otherwise an undefined one.
-func prepareMaprArgs(args *config.Args, loggers LoggerDependencies, switchable bool) (*mapr.Query,
-	tailFilter, error) {
+// (see tailFilter), cleared from args; otherwise an undefined one. What the
+// user is to know about the query and the flags it ignores is written to
+// warnOut, one line each.
+func prepareMaprArgs(args *config.Args, loggers LoggerDependencies, switchable bool,
+	warnOut io.Writer) (*mapr.Query, tailFilter, error) {
 	if switchable && args.QueryStr == "" {
 		return nil, tailFilter{}, nil
 	}
@@ -198,24 +204,49 @@ func prepareMaprArgs(args *config.Args, loggers LoggerDependencies, switchable b
 
 	// Warn once, at plan time, about $-variables the selected parser cannot
 	// populate. This runs in the user's client process for both server and
-	// serverless mode, so the warning reaches the user's stderr even though the
-	// actual field resolution happens server-side.
-	warnUnknownQueryVariables(os.Stderr, query, loggers.Client)
+	// serverless mode, so the warning reaches the user even though the actual
+	// field resolution happens server-side.
+	warnUnknownQueryVariables(warnOut, query, loggers.Client)
 	var saved tailFilter
 	if switchable {
 		// The --invert applies to the tail read a switch goes back to.
 		saved = tailFilterOf(*args)
 		clearTailFilter(args)
 		if saved.invert {
-			if _, err := fmt.Fprintln(os.Stderr, "NOTE: "+invertSetAsideNote); err != nil {
+			if _, err := fmt.Fprintln(warnOut, "NOTE: "+invertSetAsideNote); err != nil {
 				loggers.Client.Debug("Unable to write invert note", err)
 			}
 		}
 	} else {
-		warnIgnoredInvert(os.Stderr, *args, loggers.Client)
+		warnIgnoredInvert(warnOut, *args, loggers.Client)
 	}
 	applyQueryRegex(args, query)
 	return query, saved, nil
+}
+
+// planWarnings takes the warnings about the query and the flags a client is
+// created with. They go to the user's stderr, except with a JSON control
+// channel: by default that is on stderr too and holds nothing but JSON, so
+// they are kept for it (baseClient.planWarnings).
+type planWarnings struct {
+	out  io.Writer
+	kept bytes.Buffer
+}
+
+func newPlanWarnings(args config.Args) *planWarnings {
+	w := &planWarnings{out: os.Stderr}
+	if isJSONControl(args) {
+		w.out = &w.kept
+	}
+	return w
+}
+
+// lines returns the warnings kept, nil for none.
+func (w *planWarnings) lines() []string {
+	if w.kept.Len() == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(w.kept.String(), "\n"), "\n")
 }
 
 // Start starts the mapreduce client.
@@ -600,13 +631,23 @@ func (c *MaprClient) reportResults(finalResult bool) error {
 }
 
 // reportResultsTo is reportResults printing and logging to out: the
-// client logger, or controlLogger on the control loop.
+// client logger, or controlLogger on the control loop. The error of a final
+// result also goes to the result sink, whose reader does not see the log.
 func (c *MaprClient) reportResultsTo(out clientlog.Logger, finalResult bool) error {
 	snapshot := c.session.Snapshot()
 	if snapshot.Query == nil || snapshot.GlobalGroup == nil {
 		return nil
 	}
+	err := c.reportSnapshot(out, snapshot, finalResult)
+	if err != nil && finalResult {
+		c.sinkFailure(snapshot.Query, err)
+	}
+	return err
+}
 
+// reportSnapshot reports the result of snapshot where its query and the
+// client want it: in the outfile, to the result sink or printed to out.
+func (c *MaprClient) reportSnapshot(out clientlog.Logger, snapshot maprclient.SessionSnapshot, finalResult bool) error {
 	if snapshot.Query.HasOutfile() {
 		err := c.writeResultsToOutfile(out, snapshot, finalResult)
 		if err == nil && finalResult && c.resultSink != nil {
@@ -841,6 +882,7 @@ func (c *MaprClient) appendReplacedResult(previous maprclient.SessionSnapshot) {
 	if err := c.writeCumulativeResult(previous, true); err != nil {
 		// On the control loop: never the client logger (controlLogger).
 		c.controlLogger().Error("Unable to append the replaced query's mapreduce result", err)
+		c.sinkFailure(previous.Query, err)
 	}
 }
 

@@ -29,6 +29,8 @@ type controlProcess struct {
 	stdin  io.WriteCloser
 	lines  chan map[string]any
 	nextID int
+	// ready is the ready event.
+	ready map[string]any
 
 	mu     sync.Mutex
 	stdout bytes.Buffer
@@ -56,8 +58,8 @@ func startControlProcess(ctx context.Context, t *testing.T, argv []string) *cont
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 	go p.readLines(stderr)
-	if ready := p.event("ready"); ready["protocol"] != float64(1) {
-		t.Fatalf("ready event: %v", ready)
+	if p.ready = p.event("ready"); p.ready["protocol"] != float64(1) {
+		t.Fatalf("ready event: %v", p.ready)
 	}
 	return p
 }
@@ -471,4 +473,115 @@ func TestDMapQueryControlJSON(t *testing.T) {
 		}
 	}
 	t.Fatal("no final result event after quit")
+}
+
+// writeControlCSV writes a CSV file with the column name and the row beta
+// to a directory of the test and returns its path.
+func writeControlCSV(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "input.csv")
+	if err := os.WriteFile(file, []byte("name\nbeta\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// TestDMapControlJSONWarnings checks that the warning about an unknown
+// $variable, plain text on the stderr of other runs, arrives as JSON on the
+// control channel: in the result of a query request, and in the ready event
+// of a dmap started with the query. startControlProcess fails the test on
+// any line that is no JSON.
+func TestDMapControlJSONWarnings(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	const query, want = "select $bad logformat csv", "$bad is not a known variable"
+	for _, serverless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serverless=%v", serverless), func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			file := writeControlCSV(t)
+
+			held := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless))
+			result := held.ok("query", map[string]any{"query": query})
+			if warnings := fmt.Sprint(result["warnings"]); !strings.Contains(warnings, want) {
+				t.Errorf("warnings of the query's result: %v", result)
+			}
+			if err := held.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+
+			started := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless, "--query", query))
+			if warnings := fmt.Sprint(started.ready["warnings"]); !strings.Contains(warnings, want) {
+				t.Errorf("warnings of the ready event: %v", started.ready)
+			}
+			if err := started.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+		})
+	}
+}
+
+// TestDMapControlJSONProgressFlag checks that --progress leaves the control
+// channel to JSON lines (startControlProcess fails the test on any other)
+// and that the response still has the read totals.
+func TestDMapControlJSONProgressFlag(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	for _, serverless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serverless=%v", serverless), func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			p := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", writeControlCSV(t), serverless, "--progress"))
+			result := p.ok("query", map[string]any{"query": "select name logformat csv"})
+			if read, _ := result["read"].(map[string]any); fmt.Sprint(result["rows"]) != "[[beta]]" ||
+				read["bytes"] != float64(len("name\nbeta\n")) || read["files"] != float64(1) {
+				t.Errorf("result with --progress: %v", result)
+			}
+			if err := p.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+		})
+	}
+}
+
+// TestDMapControlJSONOutfile checks that a query request with an outfile
+// answers with its path once it was written, and fails with the reason when
+// it can not be, after which the session goes on; a dmap started with the
+// query reports the failure in its final result event and exits 0, as
+// without a control channel.
+func TestDMapControlJSONOutfile(t *testing.T) {
+	skipIfNotIntegrationTest(t)
+	for _, serverless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serverless=%v", serverless), func(t *testing.T) {
+			ctx, cancel := createTestContextWithTimeout(t)
+			defer cancel()
+			file := writeControlCSV(t)
+			report := filepath.Join(filepath.Dir(file), "report.csv")
+			unwritable := "select name logformat csv outfile " + filepath.Join(filepath.Dir(file), "missing", "report.csv")
+
+			held := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless))
+			if reason := held.fails("query", map[string]any{"query": unwritable}); !strings.Contains(reason, "no such file or directory") {
+				t.Errorf("query with an unwritable outfile rejected with %q", reason)
+			}
+			result := held.ok("query", map[string]any{"query": "select name logformat csv outfile " + report})
+			if written, err := os.ReadFile(report); err != nil || string(written) != "name\nbeta\n" ||
+				result["final"] != true || result["outfile"] != report {
+				t.Errorf("outfile %q (%v), result %v", written, err, result)
+			}
+			if err := held.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+
+			started := startControlProcess(ctx, t, controlArgv(ctx, t, "dmap", file, serverless, "--query", unwritable))
+			if err := started.quit(); err != nil {
+				t.Errorf("dmap exited with %v", err)
+			}
+			last := map[string]any{}
+			for line := range started.lines {
+				last = line
+			}
+			if last["event"] != "result" || last["final"] != true ||
+				!strings.Contains(fmt.Sprint(last["error"]), "no such file or directory") {
+				t.Errorf("last line %v, want a final result event with the error", last)
+			}
+		})
+	}
 }
