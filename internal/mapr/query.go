@@ -303,13 +303,16 @@ func (q *Query) parseWhereClause(tokens []token) ([]token, error) {
 	return remaining, err
 }
 
+// parseSetClause parses the assignments of a set clause and adds them to those
+// of the set clauses before it: all run, in the order written. A later clause
+// used to replace the earlier ones, whose variables then had no value.
 func (q *Query) parseSetClause(tokens []token) ([]token, error) {
 	remaining, found := tokensConsumeOperands(tokens)
 	if len(found) == 0 {
 		return remaining, errors.New(invalidQuery + "expected condition after 'set'")
 	}
-	var err error
-	q.Set, err = makeSetConditions(found)
+	assignments, err := makeSetConditions(found)
+	q.Set = append(q.Set, assignments...)
 	return remaining, err
 }
 
