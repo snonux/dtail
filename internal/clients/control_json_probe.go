@@ -63,8 +63,9 @@ type controlProbeError struct {
 
 // fields answers with the catalog. With a table it first asks the servers
 // for a table probe of it (as :fields TABLE does) and returns that table
-// only; without one it probes first when no server answered yet. Both
-// waits end after controlProbeWait at the latest.
+// only; without one it probes first when no server answered yet, and waits
+// for the first session if none is up (probeConnected). Both waits end after
+// controlProbeWait at the latest.
 func (s *controlSession) fields(ctx context.Context, request controlRequest) (any, error) {
 	prober := s.client.prober
 	if prober.readsNoFiles() {
@@ -73,7 +74,7 @@ func (s *controlSession) fields(ctx context.Context, request controlRequest) (an
 	table := strings.TrimSpace(request.Table)
 	snap := prober.catalogSnapshot()
 	if len(snap.Servers) == 0 {
-		s.pause.holdOutput(func() { prober.probeNow() })
+		s.pause.holdOutput(func() { prober.probeConnected() })
 		snap = prober.catalogSnapshot()
 	}
 	if table != "" {

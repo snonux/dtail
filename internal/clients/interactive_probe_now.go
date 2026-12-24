@@ -89,6 +89,22 @@ func newProbeRoundResult(files int, targets []probeTarget, outcomes []probeOutco
 // writes the output, so the caller must not hold the output paused while it
 // waits (see interactiveProber).
 func (p *interactiveProber) probeNow() (probeRoundResult, probeWaitStatus) {
+	return p.probeUntil(func(probeRoundResult) bool { return true })
+}
+
+// probeConnected is probeNow for a caller that needs an answer rather than to
+// know what a round did: a round that had no connection to ask, as before
+// dmap holds its first session, ends at once and does not end the wait. The
+// session requests a round of its own when it comes up (holdSession).
+func (p *interactiveProber) probeConnected() (probeRoundResult, probeWaitStatus) {
+	return p.probeUntil(func(round probeRoundResult) bool {
+		return len(round.answered)+len(round.busy)+len(round.failed) > 0
+	})
+}
+
+// probeUntil requests a round and waits, as probeNow, for the first round
+// started after the request whose result is enough.
+func (p *interactiveProber) probeUntil(enough func(probeRoundResult) bool) (probeRoundResult, probeWaitStatus) {
 	if p == nil {
 		return probeRoundResult{}, probeWaitStopped
 	}
@@ -105,10 +121,16 @@ func (p *interactiveProber) probeNow() (probeRoundResult, probeWaitStatus) {
 			return probeRoundResult{}, probeWaitTimeout
 		case <-changed:
 		}
-		var result probeRoundResult
-		var finished bool
-		if result, finished, changed = p.rounds.finishedSince(target); finished {
-			return result, probeWaitDone
+		for {
+			var result probeRoundResult
+			var finished bool
+			if result, finished, changed = p.rounds.finishedSince(target); !finished {
+				break
+			}
+			if enough(result) {
+				return result, probeWaitDone
+			}
+			target++ // The next round may have finished already.
 		}
 	}
 }
